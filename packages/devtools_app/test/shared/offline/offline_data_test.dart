@@ -227,5 +227,13 @@ void main() {
         expect(serviceConnection.serviceManager.connectedApp, connectedApp);
       },
     );
+
+    test('does not save the snapshot page as the previous page', () {
+      DevToolsRouterDelegate.currentPage = snapshotScreenId;
+      offlineDataController.startShowingOfflineData(
+        offlineApp: MockConnectedApp(),
+      );
+      expect(offlineDataController.previousPage, isNull);
+    });
   });
 }

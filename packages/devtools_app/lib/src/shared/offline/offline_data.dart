@@ -62,7 +62,8 @@ class OfflineDataController {
     // already in offline mode.
     if (!_showingOfflineData.value) {
       previousConnectedApp = serviceConnection.serviceManager.connectedApp;
-      previousPage = DevToolsRouterDelegate.currentPage;
+      final currentPage = DevToolsRouterDelegate.currentPage;
+      previousPage = currentPage != snapshotScreenId ? currentPage : null;
     }
     serviceConnection.serviceManager.connectedApp = offlineApp;
     _showingOfflineData.value = true;
