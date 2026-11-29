@@ -4,6 +4,7 @@
 
 import 'package:devtools_app/devtools_app.dart';
 import 'package:devtools_app/src/shared/config_specific/import_export/import_export.dart';
+import 'package:devtools_app_shared/service.dart';
 import 'package:devtools_app_shared/utils.dart';
 import 'package:devtools_test/devtools_test.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -172,6 +173,58 @@ void main() {
         expect(result, isFalse);
         expect(controller.loadedData, isNull);
         expect(notifications.activeMessages, isEmpty);
+      },
+    );
+  });
+
+  group('$OfflineDataController', () {
+    late ConnectedApp connectedApp;
+
+    setUp(() {
+      setGlobal(OfflineDataController, OfflineDataController());
+      final fakeServiceConnection = FakeServiceConnectionManager();
+      setGlobal(ServiceConnectionManager, fakeServiceConnection);
+      connectedApp = fakeServiceConnection.serviceManager.connectedApp!;
+      DevToolsRouterDelegate.currentPage = 'cpu-profiler';
+    });
+
+    tearDown(() {
+      DevToolsRouterDelegate.currentPage = null;
+    });
+
+    test('restores the previous app when offline mode is exited', () {
+      final offlineApp = MockConnectedApp();
+      offlineDataController.startShowingOfflineData(offlineApp: offlineApp);
+      expect(offlineDataController.showingOfflineData.value, isTrue);
+      expect(serviceConnection.serviceManager.connectedApp, offlineApp);
+      expect(offlineDataController.previousConnectedApp, connectedApp);
+      expect(offlineDataController.previousPage, 'cpu-profiler');
+
+      offlineDataController.stopShowingOfflineData();
+      expect(offlineDataController.showingOfflineData.value, isFalse);
+      expect(serviceConnection.serviceManager.connectedApp, connectedApp);
+      expect(offlineDataController.previousConnectedApp, isNull);
+      expect(offlineDataController.previousPage, isNull);
+    });
+
+    test(
+      'keeps the state from before offline mode when another file is imported',
+      () {
+        offlineDataController.startShowingOfflineData(
+          offlineApp: MockConnectedApp(),
+        );
+        DevToolsRouterDelegate.currentPage = snapshotScreenId;
+
+        final secondOfflineApp = MockConnectedApp();
+        offlineDataController.startShowingOfflineData(
+          offlineApp: secondOfflineApp,
+        );
+        expect(serviceConnection.serviceManager.connectedApp, secondOfflineApp);
+        expect(offlineDataController.previousConnectedApp, connectedApp);
+        expect(offlineDataController.previousPage, 'cpu-profiler');
+
+        offlineDataController.stopShowingOfflineData();
+        expect(serviceConnection.serviceManager.connectedApp, connectedApp);
       },
     );
   });

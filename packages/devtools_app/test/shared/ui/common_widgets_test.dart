@@ -3,6 +3,7 @@
 // found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
 
 import 'package:devtools_app/devtools_app.dart';
+import 'package:devtools_app/src/shared/primitives/query_parameters.dart';
 import 'package:devtools_app_shared/ui.dart';
 import 'package:devtools_app_shared/utils.dart';
 import 'package:devtools_test/devtools_test.dart';
@@ -90,6 +91,63 @@ void main() {
       trueNotifier.value = true;
       await tester.pump();
       expect(findCheckboxValue(), isTrue);
+    });
+  });
+
+  group('$ExitOfflineButton', () {
+    setUp(() {
+      setGlobal(OfflineDataController, OfflineDataController());
+    });
+
+    tearDown(() {
+      DevToolsRouterDelegate.currentPage = null;
+    });
+
+    Future<DevToolsRouterDelegate> pumpButtonInOfflineMode(
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(wrap(const ExitOfflineButton(gaScreen: 'test')));
+      // Simulate entering offline mode from the CPU profiler screen.
+      DevToolsRouterDelegate.currentPage = 'cpu-profiler';
+      offlineDataController.startShowingOfflineData(
+        offlineApp: MockConnectedApp(),
+      );
+      final routerDelegate =
+          DevToolsRouterDelegate.of(
+            tester.element(find.byType(ExitOfflineButton)),
+          )..navigate(snapshotScreenId, {
+            DevToolsQueryParams.offlineScreenIdKey: 'performance',
+          });
+      await tester.pump();
+      return routerDelegate;
+    }
+
+    testWidgets('returns to the page shown before offline mode', (
+      WidgetTester tester,
+    ) async {
+      final routerDelegate = await pumpButtonInOfflineMode(tester);
+
+      await tester.tap(find.byType(ExitOfflineButton));
+      await tester.pump();
+
+      expect(offlineDataController.showingOfflineData.value, isFalse);
+      final configuration = routerDelegate.currentConfiguration!;
+      expect(configuration.page, 'cpu-profiler');
+      expect(configuration.params.offlineScreenId, isNull);
+    });
+
+    testWidgets('goes to the home page when the app is disconnected', (
+      WidgetTester tester,
+    ) async {
+      final routerDelegate = await pumpButtonInOfflineMode(tester);
+      (serviceConnection.serviceManager as FakeServiceManager)
+          .setConnectedState(false);
+
+      await tester.tap(find.byType(ExitOfflineButton));
+      await tester.pump();
+
+      expect(offlineDataController.showingOfflineData.value, isFalse);
+      expect(routerDelegate.currentConfiguration!.page, homeScreenId);
     });
   });
 }
