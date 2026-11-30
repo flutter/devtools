@@ -108,14 +108,16 @@ const invalidLocalFileUriMessage =
 /// Returns whether [uri] is a valid local `file:` URI without an authority,
 /// query, fragment, or null bytes, and can be converted to a local file path.
 ///
-/// Requiring an empty authority rejects remote hosts, ports, user info, and
-/// Windows UNC paths (e.g. `file://server/share/...`). Checking
+/// Requiring an empty authority and disallowing a leading `//` in the path
+/// rejects remote hosts, ports, user info, and Windows UNC paths (e.g.
+/// `file://server/share/...` or `file:////server/share/...`). Checking
 /// [Uri.toFilePath] ensures callers can convert [uri] without triggering an
 /// [UnsupportedError] or [FormatException].
 bool isValidLocalFileUri(Uri uri) {
   if (uri.scheme != 'file' ||
       uri.authority.isNotEmpty ||
       !uri.hasAbsolutePath ||
+      uri.path.startsWith('//') ||
       uri.hasQuery ||
       uri.hasFragment) {
     return false;

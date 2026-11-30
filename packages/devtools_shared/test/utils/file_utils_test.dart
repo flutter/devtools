@@ -190,23 +190,27 @@ void main() {
       );
     });
 
-    test('rejects non-empty authorities, queries, and fragments', () {
-      for (final invalid in const [
-        'file://server/share/my_app',
-        'file://localhost/Users/me/my_app',
-        'file://127.0.0.1/Users/me/my_app',
-        'file://user@/Users/me/my_app',
-        'file:///Users/me/my_app?query=1',
-        'file:///Users/me/my_app#fragment',
-      ]) {
-        expect(isValidLocalFileUriString(invalid), isFalse, reason: invalid);
-        expect(
-          isValidLocalFileUri(Uri.parse(invalid)),
-          isFalse,
-          reason: invalid,
-        );
-      }
-    });
+    test(
+      'rejects non-empty authorities, UNC paths, queries, and fragments',
+      () {
+        for (final invalid in const [
+          'file://server/share/my_app',
+          'file:////server/share/my_app',
+          'file://localhost/Users/me/my_app',
+          'file://127.0.0.1/Users/me/my_app',
+          'file://user@/Users/me/my_app',
+          'file:///Users/me/my_app?query=1',
+          'file:///Users/me/my_app#fragment',
+        ]) {
+          expect(isValidLocalFileUriString(invalid), isFalse, reason: invalid);
+          expect(
+            isValidLocalFileUri(Uri.parse(invalid)),
+            isFalse,
+            reason: invalid,
+          );
+        }
+      },
+    );
 
     test('rejects encoded slashes, null bytes, and invalid file paths', () {
       for (final invalid in [

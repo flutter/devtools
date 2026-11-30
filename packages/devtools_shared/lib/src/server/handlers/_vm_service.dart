@@ -103,6 +103,16 @@ extension VmServiceHandler on Never {
       );
     }
 
+    final resolvedUri = Uri.file(resolvedDirPath);
+    if (!isValidLocalFileUri(resolvedUri)) {
+      return (
+        resolvedUri: null,
+        error:
+            'Invalid package root URI ($rootPackageUri): '
+            '$invalidLocalFileUriMessage',
+      );
+    }
+
     if (p.equals(resolvedDirPath, p.rootPrefix(resolvedDirPath))) {
       return (
         resolvedUri: null,
@@ -140,7 +150,7 @@ extension VmServiceHandler on Never {
       );
     }
 
-    return (resolvedUri: Uri.file(resolvedDirPath), error: null);
+    return (resolvedUri: resolvedUri, error: null);
   }
 
   /// Returns whether [resolvedDirPath] matches or is an ancestor of the
@@ -153,25 +163,20 @@ extension VmServiceHandler on Never {
       final homePath = environment[envKey];
       if (homePath == null || homePath.isEmpty) continue;
       final normalizedHome = p.normalize(homePath);
-      final resolvedHome =
-          _tryResolveSymbolicLinks(Directory(normalizedHome)) ?? normalizedHome;
+      String resolvedHome;
+      try {
+        resolvedHome = p.normalize(
+          Directory(normalizedHome).resolveSymbolicLinksSync(),
+        );
+      } on FileSystemException {
+        resolvedHome = normalizedHome;
+      }
       if (p.equals(resolvedDirPath, resolvedHome) ||
           p.isWithin(resolvedDirPath, resolvedHome)) {
         return true;
       }
     }
     return false;
-  }
-
-  /// Resolves symbolic links for [directory] if it exists, returning `null` if
-  /// it does not exist or resolution fails.
-  static String? _tryResolveSymbolicLinks(Directory directory) {
-    if (!directory.existsSync()) return null;
-    try {
-      return p.normalize(directory.resolveSymbolicLinksSync());
-    } on FileSystemException {
-      return null;
-    }
   }
 
   /// Handles an [apiNotifyForVmServiceConnection] request notifying the
@@ -326,11 +331,11 @@ extension VmServiceHandler on Never {
             uri: null,
           );
         }
-        final validationResult = validateRootPackageUri(parsedRoot);
-        if (validationResult.error != null) {
-          return (success: false, message: validationResult.error, uri: null);
+        final (:resolvedUri, :error) = validateRootPackageUri(parsedRoot);
+        if (resolvedUri == null) {
+          return (success: false, message: error, uri: null);
         }
-        rootPackageUri = validationResult.resolvedUri!;
+        rootPackageUri = resolvedUri;
         if (cacheResult) {
           _packageRootsForVmServiceConnections[normalizedUriAsString] =
               rootPackageUri;
