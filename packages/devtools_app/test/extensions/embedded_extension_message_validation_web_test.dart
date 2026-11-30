@@ -61,7 +61,7 @@ void main() {
 
       embeddedController = _TestEmbeddedExtensionController(
         extensionUrl: extensionUrl,
-        testIFrame: extensionIFrame,
+        extensionIFrame: extensionIFrame,
       );
       iFrameController = ExtensionIFrameController(embeddedController)..init();
     });
@@ -162,7 +162,7 @@ void main() {
     test('safely rejects messages when extensionUrl is a data URI', () {
       final dataController = _TestEmbeddedExtensionController(
         extensionUrl: 'data:text/html;charset=utf-8,<html></html>',
-        testIFrame: otherIFrame,
+        extensionIFrame: otherIFrame,
       );
       final dataIFrameController = ExtensionIFrameController(dataController)
         ..init();
@@ -186,10 +186,9 @@ void main() {
 
 class _TestEmbeddedExtensionController extends EmbeddedExtensionControllerImpl {
   _TestEmbeddedExtensionController({
-    required String extensionUrl,
-    required this.testIFrame,
-  }) : _extensionUrl = extensionUrl,
-       super(
+    required this.extensionUrl,
+    required this.extensionIFrame,
+  }) : super(
          DevToolsExtensionConfig.parse({
            DevToolsExtensionConfig.nameKey: 'test_ext',
            DevToolsExtensionConfig.packageNameKey: 'test_ext',
@@ -205,12 +204,9 @@ class _TestEmbeddedExtensionController extends EmbeddedExtensionControllerImpl {
          }),
        );
 
-  final String _extensionUrl;
-  final HTMLIFrameElement testIFrame;
+  @override
+  final String extensionUrl;
 
   @override
-  String get extensionUrl => _extensionUrl;
-
-  @override
-  HTMLIFrameElement get extensionIFrame => testIFrame;
+  final HTMLIFrameElement extensionIFrame;
 }

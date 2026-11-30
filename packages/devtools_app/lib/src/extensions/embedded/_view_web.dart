@@ -218,10 +218,7 @@ class ExtensionIFrameController extends DisposableController
     }
 
     final expectedOrigin = _expectedOrigin;
-    if (expectedOrigin == null ||
-        event.origin.isEmpty ||
-        event.origin == 'null' ||
-        event.origin != expectedOrigin) {
+    if (expectedOrigin == null || event.origin != expectedOrigin) {
       _log.warning(
         'Ignoring message event from unexpected origin: ${event.origin}',
       );

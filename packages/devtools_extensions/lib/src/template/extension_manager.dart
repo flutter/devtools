@@ -11,12 +11,10 @@ const _dtdQueryParameter = 'dtdUri';
 
 class ExtensionManager {
   ExtensionManager({@visibleForTesting bool? useSimulatedEnvironment})
-    : _useSimulatedEnvironmentOverride = useSimulatedEnvironment;
+    : _isSimulatedEnvironment =
+          useSimulatedEnvironment ?? _useSimulatedEnvironment;
 
-  final bool? _useSimulatedEnvironmentOverride;
-
-  bool get _isSimulatedEnvironment =>
-      _useSimulatedEnvironmentOverride ?? _useSimulatedEnvironment;
+  final bool _isSimulatedEnvironment;
 
   final _registeredEventHandlers =
       <DevToolsExtensionEventType, ExtensionEventHandler>{};
@@ -111,10 +109,9 @@ class ExtensionManager {
       return;
     }
 
-    final originAllowed = _isSimulatedEnvironment
-        ? event.origin == window.origin &&
-              isAllowedDevToolsOrigin(event.origin, windowOrigin: window.origin)
-        : isAllowedDevToolsOrigin(event.origin, windowOrigin: window.origin);
+    final originAllowed =
+        (!_isSimulatedEnvironment || event.origin == window.origin) &&
+        isAllowedDevToolsOrigin(event.origin, windowOrigin: window.origin);
     if (!originAllowed) {
       _log.warning(
         'Ignoring message event from unexpected origin: ${event.origin}',

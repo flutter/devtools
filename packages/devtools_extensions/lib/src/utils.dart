@@ -36,13 +36,15 @@ Uri? _tryParseCanonicalHttpOrigin(String origin) {
 /// (rejecting empty, opaque `'null'`, non-HTTP(S), and malformed origins).
 /// Accepts [origin] when it equals [windowOrigin], or when both [origin] and
 /// [windowOrigin] are loopback HTTP(S) origins (such as `http://localhost:<port>`
-/// and `http://127.0.0.1:<port>` during local development).
+/// and `http://127.0.0.1:<port>` during local development with `dt run`, where
+/// DevTools and the extension can be served on different loopback ports).
 bool isAllowedDevToolsOrigin(String origin, {required String windowOrigin}) {
   final originUri = _tryParseCanonicalHttpOrigin(origin);
-  final windowOriginUri = _tryParseCanonicalHttpOrigin(windowOrigin);
-  if (originUri == null || windowOriginUri == null) return false;
-
+  if (originUri == null) return false;
   if (origin == windowOrigin) return true;
+
+  final windowOriginUri = _tryParseCanonicalHttpOrigin(windowOrigin);
+  if (windowOriginUri == null) return false;
 
   return isLoopbackHost(windowOriginUri.host) && isLoopbackHost(originUri.host);
 }
