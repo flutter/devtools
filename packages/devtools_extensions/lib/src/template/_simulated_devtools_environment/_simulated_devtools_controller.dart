@@ -23,7 +23,7 @@ class SimulatedDevToolsController extends DisposableController
   void init() {
     window.addEventListener(
       'message',
-      _handleMessageListener = _handleMessage.toJS,
+      _handleMessageListener = handleMessage.toJS,
     );
     addAutoDisposeListener(serviceManager.connectedState, () {
       if (!serviceManager.connectedState.value.connected) {
@@ -33,8 +33,20 @@ class SimulatedDevToolsController extends DisposableController
     });
   }
 
-  void _handleMessage(Event e) {
-    final extensionEvent = tryParseExtensionEvent(e);
+  @visibleForTesting
+  void handleMessage(Event e) {
+    if (!e.isMessageEvent) return;
+    final event = e as MessageEvent;
+    final source = event.source;
+    if (source == null || !source.strictEquals(window).toDart) {
+      return;
+    }
+    if (event.origin != window.origin ||
+        !isAllowedDevToolsOrigin(event.origin, windowOrigin: window.origin)) {
+      return;
+    }
+
+    final extensionEvent = tryParseExtensionEvent(event);
     if (extensionEvent != null) {
       // Do not handle messages that come from the
       // [_SimulatedDevToolsController] itself.
