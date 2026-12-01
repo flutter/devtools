@@ -25,6 +25,10 @@ To learn more about DevTools, check out the
   evaluate expressions and a debug-only screen is unavailable.
   [#4091](https://github.com/flutter/devtools/issues/4091)
 
+* Disabled service extension toggles, such as "Show Guidelines", while waiting
+  for the connected app to respond, so repeated clicks no longer leave them out
+  of sync with the app. [#3199](https://github.com/flutter/devtools/issues/3199)
+
 TODO: Remove this section if there are not any updates.
 
 * Improved the readability of ANSI-colored text in the console and logging
