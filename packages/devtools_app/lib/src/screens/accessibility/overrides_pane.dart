@@ -213,32 +213,48 @@ class _TextScaleOverrideState extends State<_TextScaleOverride> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: _AccessibilityPanelLabel(
+            // The header fills the width, so that the value and the reset
+            // button are at its end. In a narrow pane they wrap below the
+            // label instead of squeezing it.
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: denseSpacing,
+                runSpacing: densePadding,
+                children: [
+                  const _AccessibilityPanelLabel(
                     label: 'Text Scale',
                     description: 'Scale the system font size.',
                   ),
-                ),
-                Text(
-                  // 1.0 is an override too, so the text scale of the platform
-                  // is shown by name rather than as a factor.
-                  textScale == null
-                      ? _systemTextScaleLabel
-                      : '${textScale.toStringAsFixed(2)}x',
-                  style: theme.boldTextStyle,
-                ),
-                const SizedBox(width: denseSpacing),
-                DevToolsButton.iconOnly(
-                  icon: Icons.restart_alt,
-                  outlined: false,
-                  tooltip: _resetTooltip,
-                  onPressed: enabled && textScale != null
-                      ? () => unawaited(_overrideTextScale(null))
-                      : null,
-                ),
-              ],
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          // 1.0 is an override too, so the text scale of the
+                          // platform is shown by name rather than as a factor.
+                          textScale == null
+                              ? _systemTextScaleLabel
+                              : '${textScale.toStringAsFixed(2)}x',
+                          style: theme.boldTextStyle,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: denseSpacing),
+                      DevToolsButton.iconOnly(
+                        icon: Icons.restart_alt,
+                        outlined: false,
+                        tooltip: _resetTooltip,
+                        onPressed: enabled && textScale != null
+                            ? () => unawaited(_overrideTextScale(null))
+                            : null,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: densePadding),
             Slider(

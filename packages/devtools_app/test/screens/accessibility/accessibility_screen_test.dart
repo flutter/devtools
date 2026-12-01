@@ -40,7 +40,7 @@ void main() {
       return find.descendant(
         of: find.ancestor(
           of: find.text('Text Scale'),
-          matching: find.byType(Row),
+          matching: find.byType(Wrap),
         ),
         matching: find.text(text),
       );
@@ -370,6 +370,52 @@ void main() {
         expect(findInTextScaleRow('2.00x'), findsOneWidget);
       },
     );
+
+    testWidgets('the text scale value wraps below its label in a narrow pane', (
+      WidgetTester tester,
+    ) async {
+      final paneWidth = ValueNotifier<double>(800);
+      addTearDown(paneWidth.dispose);
+      await tester.pumpWidget(
+        wrapWithControllers(
+          Align(
+            alignment: Alignment.topLeft,
+            child: ValueListenableBuilder<double>(
+              valueListenable: paneWidth,
+              builder: (context, width, pane) =>
+                  SizedBox(width: width, child: pane),
+              child: const AccessibilityOverridesPane(),
+            ),
+          ),
+          accessibility: controller,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final description = find.text('Scale the system font size.');
+      final value = findInTextScaleRow('System Default');
+
+      // In a wide pane, the value and the reset button are at the end of the
+      // line of the label.
+      expect(
+        tester.getTopLeft(value).dy,
+        lessThan(tester.getBottomLeft(description).dy),
+      );
+      expect(
+        tester
+            .getTopRight(find.widgetWithIcon(IconButton, Icons.restart_alt))
+            .dx,
+        tester.getTopRight(find.byType(Slider)).dx,
+      );
+
+      // In a narrow pane, they wrap below the label, and nothing overflows.
+      paneWidth.value = 200;
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(value).dy,
+        greaterThan(tester.getBottomLeft(description).dy),
+      );
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgetsWithWindowSize(
       'renders semantics tree when nodes are loaded',
