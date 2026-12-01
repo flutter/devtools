@@ -107,21 +107,27 @@ class FakeViewMetricsOverrideExtension {
     _handle(parameters);
   }
 
-  /// Hot restarts the app, which replaces the main isolate and empties the
-  /// registry.
-  ///
-  /// As a real app can, the new isolate registers the extension before it
-  /// becomes the main isolate.
-  Future<void> hotRestart() async {
+  /// Exits the main isolate without starting another one, which empties the
+  /// registry and makes the extension unavailable.
+  void exitMainIsolate() {
     final isolateManager = _serviceManager.isolateManager as FakeIsolateManager;
     // ServiceExtensionManager starts listening to the main isolate when the VM
     // service opens, so it reacts to the old isolate exiting before others.
     _serviceManager.serviceExtensionManager.fakeMainIsolateClosed();
     isolateManager.setMainIsolate(null);
     registry.clear();
+  }
+
+  /// Hot restarts the app, which replaces the main isolate and empties the
+  /// registry.
+  ///
+  /// As a real app can, the new isolate registers the extension before it
+  /// becomes the main isolate.
+  Future<void> hotRestart() async {
+    exitMainIsolate();
     await register();
     _restarts++;
-    isolateManager.setMainIsolate(
+    (_serviceManager.isolateManager as FakeIsolateManager).setMainIsolate(
       IsolateRef(id: 'restarted_isolate_$_restarts', name: 'main'),
     );
   }

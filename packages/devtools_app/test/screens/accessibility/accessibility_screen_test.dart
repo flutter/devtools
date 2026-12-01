@@ -223,11 +223,8 @@ void main() {
         await pumpAccessibilityScreen(tester);
         await tester.pumpAndSettle();
 
-        final unavailableTooltip = find.byWidgetPredicate(
-          (widget) =>
-              widget is Tooltip &&
-              (widget.message ?? '').contains('profile build'),
-        );
+        final unavailableMessage = find.textContaining('profile build');
+        Color? textColor(Finder text) => tester.widget<Text>(text).style?.color;
         for (final label in ['Bold Text', 'High Contrast']) {
           expect(tester.widget<Switch>(findSwitchFor(label)).onChanged, isNull);
         }
@@ -239,7 +236,18 @@ void main() {
           isNotNull,
         );
         expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
-        expect(unavailableTooltip, findsOneWidget);
+        expect(unavailableMessage, findsOneWidget);
+        // The text of the disabled controls is dimmed.
+        final enabledColor = textColor(find.text('Screen Reader Debugger'));
+        final textOfDisabledControls = [
+          find.text('Text Scale'),
+          findInTextScaleRow('System Default'),
+          find.text('Bold Text'),
+          find.text('High Contrast'),
+        ];
+        for (final text in textOfDisabledControls) {
+          expect(textColor(text), isNot(enabledColor));
+        }
 
         // The controls are enabled once the app registers the extension.
         await fakeExtension.register();
@@ -249,7 +257,10 @@ void main() {
           isNotNull,
         );
         expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNotNull);
-        expect(unavailableTooltip, findsNothing);
+        expect(unavailableMessage, findsNothing);
+        for (final text in textOfDisabledControls) {
+          expect(textColor(text), enabledColor);
+        }
       },
     );
 
@@ -368,6 +379,32 @@ void main() {
         };
         await tester.pumpAndSettle();
         expect(findInTextScaleRow('2.00x'), findsOneWidget);
+      },
+    );
+
+    testWidgetsWithWindowSize(
+      'text scale forgets a dragged value when the overrides become unavailable',
+      windowSize,
+      (WidgetTester tester) async {
+        await pumpAccessibilityScreen(tester);
+        await fakeExtension.register();
+        await tester.pumpAndSettle();
+
+        final drag = await tester.startGesture(
+          tester.getCenter(find.byType(Slider)),
+        );
+        await drag.moveBy(const Offset(1000, 0));
+        await tester.pump();
+        expect(findInTextScaleRow('3.00x'), findsOneWidget);
+
+        // The app exits during the drag, and the disabled slider does not
+        // report the end of the drag.
+        fakeExtension.exitMainIsolate();
+        await tester.pump();
+        expect(findInTextScaleRow('System Default'), findsOneWidget);
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(findInTextScaleRow('System Default'), findsOneWidget);
       },
     );
 

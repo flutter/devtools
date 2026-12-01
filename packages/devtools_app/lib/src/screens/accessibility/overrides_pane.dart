@@ -63,10 +63,14 @@ class _AccessibilityPanelLabel extends StatelessWidget {
   const _AccessibilityPanelLabel({
     required this.label,
     required this.description,
+    this.enabled = true,
   });
 
   final String label;
   final String description;
+
+  /// Whether the control that this label describes can be used.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -74,12 +78,20 @@ class _AccessibilityPanelLabel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: theme.boldTextStyle),
+        Text(label, style: _controlTextStyle(theme, enabled: enabled)),
         const SizedBox(height: densePadding),
         Text(description, style: theme.subtleTextStyle),
       ],
     );
   }
+}
+
+/// The style of the label or the value of a control, which is dimmed while the
+/// control cannot be used.
+TextStyle _controlTextStyle(ThemeData theme, {required bool enabled}) {
+  return enabled
+      ? theme.boldTextStyle
+      : theme.boldTextStyle.copyWith(color: theme.colorScheme.subtleTextColor);
 }
 
 class _BrightnessOverride extends StatelessWidget {
@@ -123,22 +135,24 @@ class _BrightnessOverride extends StatelessWidget {
 }
 
 /// The controls of `ext.flutter.viewMetricsOverride`, which are disabled with
-/// a tooltip while the app has not registered it.
+/// a message while the app has not registered it.
 class _ViewMetricsOverrides extends StatelessWidget {
   const _ViewMetricsOverrides({required this.controller});
 
   final AccessibilityController controller;
 
   static const _unavailableMessage =
-      'Unavailable because the connected app has not started yet, is a profile '
-      'build, or uses a Flutter version that does not support these overrides.';
+      'Text scale, bold text and high contrast are unavailable because the '
+      'connected app has not started yet, is a profile build, or uses a '
+      'Flutter version that does not support them.';
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return ValueListenableBuilder<bool>(
       valueListenable: controller.overridesAvailable,
       builder: (context, available, _) {
-        final overrides = Column(
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _TextScaleOverride(controller: controller, enabled: available),
@@ -156,10 +170,14 @@ class _ViewMetricsOverrides extends StatelessWidget {
               value: controller.highContrast,
               onChanged: available ? controller.setHighContrast : null,
             ),
+            // Below the controls, so that they stay in place when the message
+            // comes and goes during a hot restart.
+            if (!available) ...[
+              const SizedBox(height: defaultSpacing),
+              Text(_unavailableMessage, style: theme.subtleTextStyle),
+            ],
           ],
         );
-        if (available) return overrides;
-        return DevToolsTooltip(message: _unavailableMessage, child: overrides);
       },
     );
   }
@@ -187,6 +205,14 @@ class _TextScaleOverrideState extends State<_TextScaleOverride> {
   /// The text scale that the user chose with the slider or the reset button,
   /// which the row shows until the app answers, or null if there is none.
   _PendingTextScale? _pending;
+
+  @override
+  void didUpdateWidget(_TextScaleOverride oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A drag that ends while the slider is disabled is not reported, which
+    // would leave the dragged value in the row.
+    if (!widget.enabled) _pending = null;
+  }
 
   Future<void> _overrideTextScale(double? textScale) async {
     final pending = _PendingTextScale(textScale);
@@ -224,9 +250,10 @@ class _TextScaleOverrideState extends State<_TextScaleOverride> {
                 spacing: denseSpacing,
                 runSpacing: densePadding,
                 children: [
-                  const _AccessibilityPanelLabel(
+                  _AccessibilityPanelLabel(
                     label: 'Text Scale',
                     description: 'Scale the system font size.',
+                    enabled: enabled,
                   ),
                   Row(
                     mainAxisSize: MainAxisSize.min,
@@ -238,7 +265,7 @@ class _TextScaleOverrideState extends State<_TextScaleOverride> {
                           textScale == null
                               ? _systemTextScaleLabel
                               : '${textScale.toStringAsFixed(2)}x',
-                          style: theme.boldTextStyle,
+                          style: _controlTextStyle(theme, enabled: enabled),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -344,6 +371,7 @@ class _SwitchOverrideState extends State<_SwitchOverride> {
           child: _AccessibilityPanelLabel(
             label: widget.label,
             description: widget.description,
+            enabled: onChanged != null,
           ),
         ),
         ValueListenableBuilder<bool>(
