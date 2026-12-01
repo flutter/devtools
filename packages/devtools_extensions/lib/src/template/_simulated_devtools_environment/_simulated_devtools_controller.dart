@@ -23,7 +23,7 @@ class SimulatedDevToolsController extends DisposableController
   void init() {
     window.addEventListener(
       'message',
-      _handleMessageListener = _handleMessage.toJS,
+      _handleMessageListener = handleMessage.toJS,
     );
     addAutoDisposeListener(serviceManager.connectedState, () {
       if (!serviceManager.connectedState.value.connected) {
@@ -34,9 +34,7 @@ class SimulatedDevToolsController extends DisposableController
   }
 
   @visibleForTesting
-  void handleMessage(Event e) => _handleMessage(e);
-
-  void _handleMessage(Event e) {
+  void handleMessage(Event e) {
     if (!e.isMessageEvent) return;
     final event = e as MessageEvent;
     final source = event.source;

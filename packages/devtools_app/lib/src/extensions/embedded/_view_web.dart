@@ -168,6 +168,8 @@ class ExtensionIFrameController extends DisposableController
 
   void _postMessage(DevToolsExtensionEvent event) async {
     await _iFrameReady.future;
+    final targetOrigin = _expectedOrigin;
+    if (targetOrigin == null) return;
     final message = event.toJson();
     assert(
       embeddedExtensionController.extensionIFrame.contentWindow != null,
@@ -179,7 +181,7 @@ class ExtensionIFrameController extends DisposableController
     );
     embeddedExtensionController.extensionIFrame.contentWindow!.postMessage(
       message.jsify(),
-      embeddedExtensionController.extensionUrl.toJS,
+      targetOrigin.toJS,
     );
   }
 

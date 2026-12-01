@@ -53,7 +53,7 @@ class ExtensionManager {
   Future<void> _init() async {
     window.addEventListener(
       'message',
-      _handleMessageListener = _handleMessage.toJS,
+      _handleMessageListener = handleMessage.toJS,
     );
 
     // TODO(kenz): handle the ide theme that may be part of the query params.
@@ -86,9 +86,7 @@ class ExtensionManager {
   }
 
   @visibleForTesting
-  void handleMessage(Event e) => _handleMessage(e);
-
-  void _handleMessage(Event e) {
+  void handleMessage(Event e) {
     if (!e.isMessageEvent) return;
     final event = e as MessageEvent;
 
