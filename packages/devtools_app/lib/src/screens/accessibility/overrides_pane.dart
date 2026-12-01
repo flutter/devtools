@@ -184,16 +184,19 @@ class _TextScaleOverrideState extends State<_TextScaleOverride> {
   static const _systemTextScaleLabel = 'System Default';
   static const _resetTooltip = 'Use the system text scale';
 
-  /// The text scale that the slider shows while the user moves it, until the
-  /// app answers the override.
-  double? _sliderTextScale;
+  /// The text scale that the user chose with the slider or the reset button,
+  /// which the row shows until the app answers, or null if there is none.
+  _PendingTextScale? _pending;
 
-  Future<void> _overrideTextScale(double textScale) async {
+  Future<void> _overrideTextScale(double? textScale) async {
+    final pending = _PendingTextScale(textScale);
+    setState(() => _pending = pending);
     try {
       await widget.controller.setTextScale(textScale);
     } finally {
-      if (mounted && _sliderTextScale == textScale) {
-        setState(() => _sliderTextScale = null);
+      // The value of a later change stays until that change is done.
+      if (mounted && identical(pending, _pending)) {
+        setState(() => _pending = null);
       }
     }
   }
@@ -205,7 +208,8 @@ class _TextScaleOverrideState extends State<_TextScaleOverride> {
     return ValueListenableBuilder<double?>(
       valueListenable: widget.controller.textScale,
       builder: (context, appTextScale, _) {
-        final textScale = _sliderTextScale ?? appTextScale;
+        final pending = _pending;
+        final textScale = pending == null ? appTextScale : pending.textScale;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -230,8 +234,8 @@ class _TextScaleOverrideState extends State<_TextScaleOverride> {
                   icon: Icons.restart_alt,
                   outlined: false,
                   tooltip: _resetTooltip,
-                  onPressed: enabled && appTextScale != null
-                      ? () => unawaited(widget.controller.setTextScale(null))
+                  onPressed: enabled && textScale != null
+                      ? () => unawaited(_overrideTextScale(null))
                       : null,
                 ),
               ],
@@ -243,7 +247,8 @@ class _TextScaleOverrideState extends State<_TextScaleOverride> {
               max: _maxTextScale,
               divisions: _textScaleDivisions,
               onChanged: enabled
-                  ? (value) => setState(() => _sliderTextScale = value)
+                  ? (value) =>
+                        setState(() => _pending = _PendingTextScale(value))
                   : null,
               onChangeEnd: enabled
                   ? (value) => unawaited(_overrideTextScale(value))
@@ -254,6 +259,17 @@ class _TextScaleOverrideState extends State<_TextScaleOverride> {
       },
     );
   }
+}
+
+/// A text scale that the user chose, which the app has not answered yet.
+///
+/// Every choice is a new object, so that the end of an earlier change does
+/// not remove the value of a later one.
+class _PendingTextScale {
+  _PendingTextScale(this.textScale);
+
+  /// The text scale factor, or null for the text scale of the platform.
+  final double? textScale;
 }
 
 class _SwitchOverride extends StatefulWidget {

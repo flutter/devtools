@@ -5,6 +5,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:convert';
 import 'dart:ui' show SemanticsFlag;
 
 import 'package:devtools_app/devtools_app.dart';
@@ -310,6 +311,63 @@ void main() {
         await tester.pumpAndSettle();
         expect(findInTextScaleRow('System Default'), findsOneWidget);
         expect(fakeExtension.registry, isEmpty);
+
+        // The row follows the app again once the app has answered.
+        fakeExtension.callFromOtherClient({
+          'viewId': '0',
+          'overrides': jsonEncode({
+            'textScaling': [
+              [1, 2],
+            ],
+          }),
+        });
+        await tester.pumpAndSettle();
+        expect(find.text('2.00x'), findsOneWidget);
+      },
+    );
+
+    testWidgetsWithWindowSize(
+      'text scale shows the value of the slider or the reset until the app answers',
+      windowSize,
+      (WidgetTester tester) async {
+        await pumpAccessibilityScreen(tester);
+        await fakeExtension.register();
+        await tester.pumpAndSettle();
+        bool resetEnabled() =>
+            tester
+                .widget<IconButton>(
+                  find.widgetWithIcon(IconButton, Icons.restart_alt),
+                )
+                .onPressed !=
+            null;
+        expect(resetEnabled(), isFalse);
+
+        // The app does not answer, as while it is paused at a breakpoint.
+        fakeExtension.holdCalls = true;
+        await tester.drag(find.byType(Slider), const Offset(1000, 0));
+        await tester.pumpAndSettle();
+        expect(findInTextScaleRow('3.00x'), findsOneWidget);
+        expect(resetEnabled(), isTrue);
+
+        // The reset replaces the value that the slider left in the row.
+        await tester.tap(find.byIcon(Icons.restart_alt));
+        await tester.pumpAndSettle();
+        expect(findInTextScaleRow('System Default'), findsOneWidget);
+        expect(tester.widget<Slider>(find.byType(Slider)).value, 1.0);
+        expect(resetEnabled(), isFalse);
+        expect(fakeExtension.registry, isEmpty);
+
+        // A hot restart ends the writes, and the row shows what the app
+        // reports again.
+        fakeExtension.holdCalls = false;
+        await fakeExtension.hotRestart();
+        fakeExtension.registry['0'] = {
+          'textScaling': [
+            [1.0, 2.0],
+          ],
+        };
+        await tester.pumpAndSettle();
+        expect(findInTextScaleRow('2.00x'), findsOneWidget);
       },
     );
 
