@@ -26,6 +26,10 @@ To learn more about DevTools, check out the
   (Wasm) or modern web libraries (such as `package:web`) were not recognized as
   web applications. [#10045](https://github.com/flutter/devtools/pull/10045)
 
+* Disabled service extension toggles, such as "Show Guidelines", while waiting
+  for the connected app to respond, so repeated clicks no longer leave them out
+  of sync with the app. [#3199](https://github.com/flutter/devtools/issues/3199)
+
 ## Inspector updates
 
 * Added a dropdown to the Inspector toolbar for overriding the target
