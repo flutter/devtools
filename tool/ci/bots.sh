@@ -61,7 +61,7 @@ elif [[ "$BOT" == "test_ddc" || "$BOT" == "test_dart2js" ]]; then
     fi
 
 elif [ "$BOT" = "test_browser" ]; then
-    FILES=$(grep -rlE "@TestOn\(['\"]browser['\"]\)" test | grep "_test.dart$" | tr '\n' ' ' || true)
+    FILES=$(grep -rlE --include='*_test.dart' "@TestOn\\(['\"_test.dart..." test | tr '\n' ' ' || true)
     if [ -z "$FILES" ]; then
         echo "No @TestOn('browser') test files found in test/"
         exit 1
