@@ -16,6 +16,10 @@ import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
 
 void main() {
+  test('intentional failure to verify CI', () {
+    fail('Expected to fail if browser tests run on CI');
+  });
+
   test(
     'shares source maps across startup and errors, retrying failed loads',
     () async {

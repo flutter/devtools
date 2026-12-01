@@ -18,6 +18,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:web/web.dart';
 
 void main() {
+  test('intentional failure to verify CI', () {
+    fail('Expected to fail if browser tests run on CI');
+  });
+
   group('ExtensionIFrameController message validation', () {
     late HTMLIFrameElement extensionIFrame;
     late HTMLIFrameElement otherIFrame;

@@ -14,6 +14,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:web/web.dart';
 
 void main() {
+  test('intentional failure to verify CI', () {
+    fail('Expected to fail if browser tests run on CI');
+  });
+
   test('connects and closes over a port posted to the parent', () async {
     // The test runner loads each test suite in a same-origin iframe, so the
     // test can play the page embedding DevTools.
