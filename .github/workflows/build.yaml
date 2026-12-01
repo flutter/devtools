@@ -162,6 +162,28 @@ jobs:
           PLATFORM: vm
         run: ./tool/ci/bots.sh
 
+  test-browser:
+    name: ${{ matrix.os }} test_browser
+    needs: flutter-prep
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: git clone
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+      - name: Load Cached Flutter SDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ./tool/flutter-sdk
+          key: flutter-sdk-${{ runner.os }}-${{ needs.flutter-prep.outputs.latest_flutter_candidate }}
+      - name: tool/ci/bots.sh
+        env:
+          BOT: test_browser
+        run: ./tool/ci/bots.sh
+
   macos-test:
     needs: flutter-prep
     name: macos goldens ${{ matrix.bot }}
@@ -394,12 +416,4 @@ jobs:
 #        env:
 #          BOT: ${{ matrix.bot }}
 #        run: ./tool/ci/bots.sh
-
-# TODO(https://github.com/flutter/devtools/issues/2437):
-# PLATFORM=chrome is going away. We need to move these tests to run with
-# chromedriver.
-#    - BOT=test_ddc            PLATFORM=chrome
-# PLATFORM=chrome is going away. We need to move these tests to run with
-# chromedriver.
-#   - BOT=test_dart2js        PLATFORM=chrome
 

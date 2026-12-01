@@ -33,12 +33,7 @@ elif [ "$PACKAGE" = "devtools_extensions" ]; then
     # Note that this will _not_ test any tests in nested directories, if we add
     # any.
     flutter test test/*_test.dart
-    # Skip this on Windows because `flutter test --platform chrome`
-    # appears to hang there.
-    # https://github.com/flutter/flutter/issues/162798
-    if [[ $RUNNER_OS != "Windows" ]]; then
-        flutter test test/web --platform chrome
-    fi
+    flutter test test/web --platform chrome
     popd
 
 elif [ "$PACKAGE" = "devtools_shared" ]; then
