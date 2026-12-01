@@ -48,6 +48,14 @@ void main() {
       );
     }
 
+    /// Runs the pending microtasks, during which the app does not answer a
+    /// call, because the fake answers after a timer.
+    Future<void> pumpMicrotasks() async {
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.microtask(() {});
+      }
+    }
+
     final callFailure = RPCError(
       viewMetricsOverride,
       RPCErrorKind.kServerError.code,
@@ -209,6 +217,36 @@ void main() {
         });
       },
     );
+
+    test('a write stops if the client is disposed during its read', () async {
+      // The read that follows the registration fails, so the write starts
+      // with a read.
+      extension.nextCallError = callFailure;
+      await extension.register();
+      await pumpEventQueue();
+      unawaited(client.updateOverrides({'boldText': true}));
+      await pumpMicrotasks();
+      expect(extension.calls, hasLength(2));
+
+      // Before the app answers the read, an event reports the overrides and
+      // DevTools disconnects from the app.
+      extension.callFromOtherClient({
+        'viewId': '0',
+        'overrides': jsonEncode({'highContrast': true}),
+      });
+      await pumpMicrotasks();
+      expect(client.overrides.value, {'highContrast': true});
+      client.dispose();
+      await pumpEventQueue();
+
+      expect(extension.calls, hasLength(2));
+      expect(extension.registry, {
+        '0': {'highContrast': true},
+      });
+
+      // tearDown disposes the client again, so give it a new one.
+      client = ViewMetricsOverrideClient();
+    });
 
     test('writes run one at a time, each from the reply before it', () async {
       await extension.register();

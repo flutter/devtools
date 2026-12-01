@@ -154,7 +154,13 @@ class ViewMetricsOverrideClient extends DisposableController
     // A write that does not start from the overrides of the app could remove
     // the overrides that other clients set, so read them first if needed.
     if (!_overridesReported) await _read();
-    if (!_overridesReported || isolateGeneration != _isolateGeneration) return;
+    // The read takes time, so check again what [_queue] checked.
+    if (disposed ||
+        !_available.value ||
+        !_overridesReported ||
+        isolateGeneration != _isolateGeneration) {
+      return;
+    }
     final viewOverrides = {..._overrides.value, ...metrics}
       ..removeWhere((_, value) => value == null);
     await _call({
