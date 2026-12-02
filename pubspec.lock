@@ -819,10 +819,10 @@ packages:
     dependency: transitive
     description:
       name: sse
-      sha256: a9a804dbde8bfd369da3b4aa241d44d63a6486a97388c54ec166073d88c52302
+      sha256: "3f5651aa788a13011ad96220566fa8ca73e5075909b571f740ffe3f8b2bb0132"
       url: "https://pub.dev"
     source: hosted
-    version: "4.2.0"
+    version: "5.0.0"
   stack_trace:
     dependency: transitive
     description:

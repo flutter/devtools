@@ -47,6 +47,7 @@ found in the LICENSE file or at https://developers.google.com/open-source/licens
   `ExtensionsManager`.
 * Validate and resolve symlinks for detected package roots in `VmServiceHandler`
   before caching or updating DTD IDE workspace roots.
+* Widen `package:sse` dependency constraint to `>=4.1.2 <6.0.0`.
 
 # 14.0.0
 
