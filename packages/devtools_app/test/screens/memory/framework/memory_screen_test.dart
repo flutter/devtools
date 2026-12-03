@@ -119,6 +119,41 @@ void main() {
       });
     });
 
+    group('reviewing history after disconnect', () {
+      setUp(() async {
+        controller = MemoryController()..init();
+        await controller.initialized;
+      });
+
+      testWidgetsWithWindowSize('loads successfully', windowSize, (
+        WidgetTester tester,
+      ) async {
+        await pumpMemoryScreen(tester);
+        final connectedController = controller;
+        final sampleCount = connectedController.chart.data.timeline.data.length;
+        expect(sampleCount, greaterThan(0));
+
+        // Mirror what DevTools does when the app disconnects: save the
+        // screen's data for offline review, then dispose the connected
+        // controller.
+        fakeServiceConnection.serviceManager.setConnectedState(false);
+        DevToolsRouterDelegate.currentPage = ScreenMetaData.memory.id;
+        addTearDown(() => DevToolsRouterDelegate.currentPage = null);
+        connectedController.maybePrepareDataForReviewingHistory();
+        await tester.pumpWidget(const SizedBox());
+        connectedController.dispose();
+
+        offlineDataController.startShowingOfflineData(
+          offlineApp: serviceConnection.serviceManager.connectedApp!,
+        );
+        controller = MemoryController()..init();
+        await pumpMemoryScreen(tester);
+
+        expect(find.byType(AllocationProfileTableView), findsOneWidget);
+        expect(controller.chart.data.timeline.data, hasLength(sampleCount));
+      });
+    });
+
     group('with offline data', () {
       setUp(() async {
         offlineDataController

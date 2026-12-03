@@ -63,7 +63,9 @@ TODO: Remove this section if there are not any updates.
 
 ## Memory updates
 
-TODO: Remove this section if there are not any updates.
+* Fixed the Memory screen loading forever after clicking "Review recent data
+  (offline)" when the app disconnects.
+  [#10115](https://github.com/flutter/devtools/pull/10115)
 
 ## Debugger updates
 
