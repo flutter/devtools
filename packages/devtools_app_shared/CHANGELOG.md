@@ -18,7 +18,7 @@ found in the LICENSE file or at https://developers.google.com/open-source/licens
 * Fix `RootInfo.package` to be `null` when the root library is not a `package:` URI,
   such as the `file:` URI of a Dart CLI app started with `dart run`. Previously it
   was the scheme of the URI, such as `file:`, which is not a package.
-* Updates `devtools_shared` constraint to `^14.0.1`.
+* Updates `devtools_shared` constraint to `^15.0.0`.
 * Deprecate `ServiceManager.connectedAppPackageRoot` in favor of
   `VmService.rootPackageDirectoryForMainIsolate` from `devtools_shared`.
 
