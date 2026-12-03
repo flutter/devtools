@@ -7,6 +7,52 @@ import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
 
 void main() {
+  group('isLoopbackHost', () {
+    test('accepts loopback hosts', () {
+      for (final host in const [
+        'localhost',
+        'LOCALHOST',
+        'LocalHost',
+        '127.0.0.1',
+        '127.0.0.2',
+        '127.255.255.254',
+        '::1',
+        '0:0:0:0:0:0:0:1',
+        '0000:0000:0000:0000:0000:0000:0000:0001',
+      ]) {
+        expect(
+          isLoopbackHost(host),
+          isTrue,
+          reason: 'Expected "$host" to be recognized as loopback',
+        );
+      }
+    });
+
+    test('rejects non-loopback and malformed hosts', () {
+      for (final host in const [
+        '',
+        'evil.com',
+        'localhost.evil.com',
+        '127.0.0.1.evil.com',
+        '127.256.0.1',
+        '192.168.1.1',
+        '10.0.0.1',
+        '0.0.0.0',
+        '::',
+        '::2',
+        '::ffff:127.0.0.1',
+        '[::1]',
+        '::1%lo0',
+      ]) {
+        expect(
+          isLoopbackHost(host),
+          isFalse,
+          reason: 'Expected "$host" to be rejected as non-loopback',
+        );
+      }
+    });
+  });
+
   group('normalizeVmServiceUri', () {
     test('normalizes simple URIs', () {
       expect(

@@ -34,18 +34,35 @@ const flutterEngineRasterCache = '_flutter.estimateRasterCacheMemory';
 /// Allowed URI schemes for VM service connections.
 const _allowedVmServiceSchemes = {'http', 'https', 'ws', 'wss', 'sse', 'sses'};
 
-/// Regular expression matching IPv4 loopback addresses (`127.0.0.0/8`).
-final _ipv4LoopbackRegex = RegExp(
-  r'^127(?:\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)){3}$',
-);
-
-/// Returns whether [host] is a loopback host (`localhost`, `::1`, or
-/// an IPv4 address in `127.0.0.0/8`).
+/// Returns whether [host] is a loopback host (`localhost`, an IPv4 address in
+/// `127.0.0.0/8`, or the IPv6 loopback address `::1`).
+///
+/// This implementation is web-safe and uses [Uri.parseIPv4Address] and
+/// [Uri.parseIPv6Address] so it can be shared across server, app, and extension
+/// code without depending on `dart:io`.
 bool isLoopbackHost(String host) {
   final normalizedHost = host.toLowerCase();
-  return normalizedHost == 'localhost' ||
-      normalizedHost == '::1' ||
-      _ipv4LoopbackRegex.hasMatch(normalizedHost);
+  if (normalizedHost == 'localhost') return true;
+  if (normalizedHost.isEmpty) return false;
+
+  if (normalizedHost.contains(':')) {
+    try {
+      final bytes = Uri.parseIPv6Address(normalizedHost);
+      for (var i = 0; i < 15; i++) {
+        if (bytes[i] != 0) return false;
+      }
+      return bytes[15] == 1;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  try {
+    final bytes = Uri.parseIPv4Address(normalizedHost);
+    return bytes[0] == 127;
+  } on FormatException {
+    return false;
+  }
 }
 
 /// Returns a normalized vm service uri.
