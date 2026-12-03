@@ -5,6 +5,8 @@
 import 'dart:async';
 
 import 'package:devtools_app_shared/service.dart';
+import 'package:devtools_app_shared/service_extensions.dart'
+    show showSemanticsDebugger;
 import 'package:devtools_app_shared/utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show ScrollController;
@@ -48,12 +50,12 @@ class AccessibilityController extends DevToolsScreenController
     super.init();
     _initServiceExtensionStates();
     _initViewMetricsOverrides();
+    _initScreenReader();
     _initSemanticsTree();
   }
 
   void _initListeners() {
     addAutoDisposeListener(brightness, _onBrightnessChanged);
-    addAutoDisposeListener(screenReader, _onScreenReaderChanged);
     addAutoDisposeListener(semanticsRoots, _onSemanticsRootsChanged);
   }
 
@@ -123,8 +125,89 @@ class AccessibilityController extends DevToolsScreenController
   }
 
   void _onScreenReaderChanged() {
-    // TODO(hannah-hyj): Implement VM service extension call for screen reader / semantics debugger.
-    // e.g. using 'ext.flutter.showSemanticsDebugger'.
+    final available = _hasScreenReaderExtension?.value ?? false;
+    _screenReaderAvailable.value = available;
+    // ServiceExtensionManager keeps an enabled state while the extension is
+    // gone, to set it again after a hot restart. The app shows no debugger
+    // until then.
+    _screenReader.value =
+        available && (_screenReaderState?.value.enabled ?? false);
+  }
+
+  /// [ServiceExtensionManager.hasServiceExtension] for the semantics debugger
+  /// extension of the current main isolate, or null while there is no main
+  /// isolate.
+  ValueListenable<bool>? _hasScreenReaderExtension;
+
+  /// [ServiceExtensionManager.getServiceExtensionState] for the semantics
+  /// debugger extension of the current main isolate, or null before [init].
+  ValueListenable<ServiceExtensionState>? _screenReaderState;
+
+  /// Completes at the next change of the main isolate, or when this controller
+  /// is disposed. It is null while no call of [setScreenReader] waits for it.
+  Completer<void>? _nextMainIsolateChange;
+
+  /// Follows the semantics debugger of the app through
+  /// [ServiceExtensionManager], which reads its state from the app, follows
+  /// the changes that the app reports, including those that other tools make,
+  /// and turns it on again after a hot restart.
+  void _initScreenReader() {
+    final serviceManager = serviceConnection.serviceManager;
+    final extensionManager = serviceManager.serviceExtensionManager;
+    final extension = showSemanticsDebugger.extension;
+
+    // ServiceExtensionManager stops updating the listenables that it returned
+    // once the main isolate exits, such as during a hot restart, so look them
+    // up again for every main isolate.
+    void followMainIsolate() {
+      cancelListener(_onScreenReaderChanged);
+      // ServiceExtensionManager can report the extensions of a new isolate
+      // before it becomes the main isolate, so wait for a main isolate.
+      _hasScreenReaderExtension =
+          serviceManager.isolateManager.mainIsolate.value == null
+          ? null
+          : extensionManager.hasServiceExtension(extension);
+      _screenReaderState = extensionManager.getServiceExtensionState(extension);
+      addAutoDisposeListener(
+        Listenable.merge([_hasScreenReaderExtension, _screenReaderState]),
+        _onScreenReaderChanged,
+      );
+      _onScreenReaderChanged();
+    }
+
+    followMainIsolate();
+    addAutoDisposeListener(serviceManager.isolateManager.mainIsolate, () {
+      // The VM service never answers a call that is in flight when its isolate
+      // exits, so [setScreenReader] stops waiting for the calls to an isolate
+      // that is gone.
+      _nextMainIsolateChange?.complete();
+      _nextMainIsolateChange = null;
+      followMainIsolate();
+    });
+  }
+
+  /// Shows the semantics debugger in the app, or hides it if [enabled] is
+  /// false.
+  ///
+  /// The semantics debugger draws what the app reports to assistive
+  /// technologies, such as screen readers, over the app. It does not make the
+  /// app behave as though a screen reader is on.
+  ///
+  /// Does nothing while [screenReaderAvailable] is false. The returned future
+  /// completes once the app answers, or once a hot restart interrupts the
+  /// call.
+  Future<void> setScreenReader(bool enabled) async {
+    if (!_screenReaderAvailable.value) return;
+    final nextMainIsolateChange = _nextMainIsolateChange ??= Completer<void>();
+    await Future.any<void>([
+      serviceConnection.serviceManager.serviceExtensionManager
+          .setServiceExtensionState(
+            showSemanticsDebugger.extension,
+            enabled: enabled,
+            value: enabled,
+          ),
+      nextMainIsolateChange.future,
+    ]);
   }
 
   // The metrics of `ext.flutter.viewMetricsOverride` that the overrides pane
@@ -228,9 +311,18 @@ class AccessibilityController extends DevToolsScreenController
   ValueListenable<bool> get boldText => _boldText;
   final _boldText = ValueNotifier<bool>(false);
 
-  /// Whether the Screen Reader Debugger switch is on. It is not connected to
-  /// the app yet.
-  final screenReader = ValueNotifier<bool>(false);
+  /// Whether the connected app can show the semantics debugger.
+  ///
+  /// That takes the `ext.flutter.showSemanticsDebugger` service extension,
+  /// which debug builds of recent Flutter versions register, and a first
+  /// frame, because the extension rebuilds the app.
+  ValueListenable<bool> get screenReaderAvailable => _screenReaderAvailable;
+  final _screenReaderAvailable = ValueNotifier<bool>(false);
+
+  /// Whether the app shows the semantics debugger, which is what the Screen
+  /// Reader Debugger switch turns on.
+  ValueListenable<bool> get screenReader => _screenReader;
+  final _screenReader = ValueNotifier<bool>(false);
 
   /// Whether the app is overridden to use high contrast.
   ValueListenable<bool> get highContrast => _highContrast;
@@ -410,7 +502,9 @@ class AccessibilityController extends DevToolsScreenController
     _overridesAvailable.dispose();
     _textScale.dispose();
     _boldText.dispose();
-    screenReader.dispose();
+    _nextMainIsolateChange?.complete();
+    _screenReaderAvailable.dispose();
+    _screenReader.dispose();
     _highContrast.dispose();
     semanticsRoots.dispose();
     selectedSemanticsNode.dispose();

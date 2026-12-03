@@ -160,6 +160,17 @@ final repaintRainbow = ToggleableServiceExtension<bool>(
   disabledValue: false,
 );
 
+/// Toggle whether the app shows the semantics debugger, an overlay that
+/// outlines and labels what the app reports to assistive technologies such as
+/// screen readers.
+// TODO(victorsanni): use `WidgetsServiceExtensions.showSemanticsDebugger.name`
+// once the Flutter version that DevTools builds with has it.
+final showSemanticsDebugger = ToggleableServiceExtension<bool>(
+  extension: '${flutterExtensionPrefix}showSemanticsDebugger',
+  enabledValue: true,
+  disabledValue: false,
+);
+
 final slowAnimations = ToggleableServiceExtension<num>(
   extension:
       '$flutterExtensionPrefix${SchedulerServiceExtensions.timeDilation.name}',
@@ -258,6 +269,7 @@ final _extensionDescriptions = <ServiceExtension<Object>>[
   profileUserWidgetBuilds,
   profileWidgetBuilds,
   repaintRainbow,
+  showSemanticsDebugger,
   slowAnimations,
   socketProfiling,
   structuredErrors,
@@ -290,6 +302,7 @@ final _unsafeBeforeFirstFrameFlutterExtensions = Set.of(
     togglePlatformMode,
     slowAnimations,
     brightnessMode,
+    showSemanticsDebugger,
   ].map((extension) => extension.extension),
 );
 

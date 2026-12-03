@@ -21,6 +21,8 @@ found in the LICENSE file or at https://developers.google.com/open-source/licens
 * Updates `devtools_shared` constraint to `^14.0.1`.
 * Deprecate `ServiceManager.connectedAppPackageRoot` in favor of
   `VmService.rootPackageDirectoryForMainIsolate` from `devtools_shared`.
+* Add the `showSemanticsDebugger` service extension, which shows the semantics
+  debugger of a Flutter app.
 
 ## 0.5.1
 * Add DevTools-styled text field `DevToolsTextField`.
