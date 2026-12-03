@@ -43,14 +43,7 @@ class AccessibilityOverridesPane extends StatelessWidget {
               const SizedBox(height: defaultSpacing),
               _ViewMetricsOverrides(controller: controller),
               const SizedBox(height: defaultSpacing),
-              _SwitchOverride(
-                label: 'Screen Reader Debugger',
-                description: 'Debug and test screen reader layouts.',
-                value: controller.screenReader,
-                onChanged: (value) async {
-                  controller.screenReader.value = value;
-                },
-              ),
+              _ScreenReaderOverride(controller: controller),
             ],
           ),
         ),
@@ -171,6 +164,46 @@ class _ViewMetricsOverrides extends StatelessWidget {
               onChanged: available ? controller.setHighContrast : null,
             ),
             // Below the controls, so that they stay in place when the message
+            // comes and goes during a hot restart.
+            if (!available) ...[
+              const SizedBox(height: defaultSpacing),
+              Text(_unavailableMessage, style: theme.subtleTextStyle),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The switch of `ext.flutter.showSemanticsDebugger`, which is disabled with a
+/// message while the app has not registered it.
+class _ScreenReaderOverride extends StatelessWidget {
+  const _ScreenReaderOverride({required this.controller});
+
+  final AccessibilityController controller;
+
+  static const _unavailableMessage =
+      'The screen reader debugger is unavailable because the connected app '
+      'has not started yet, is a profile build, or uses a Flutter version '
+      'that does not support it.';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ValueListenableBuilder<bool>(
+      valueListenable: controller.screenReaderAvailable,
+      builder: (context, available, _) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _SwitchOverride(
+              label: 'Screen Reader Debugger',
+              description: 'Debug and test screen reader layouts.',
+              value: controller.screenReader,
+              onChanged: available ? controller.setScreenReader : null,
+            ),
+            // Below the switch, so that it stays in place when the message
             // comes and goes during a hot restart.
             if (!available) ...[
               const SizedBox(height: defaultSpacing),
