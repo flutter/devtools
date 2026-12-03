@@ -252,7 +252,169 @@ void main() {
       expect(checkboxWidget.value, isTrue);
       expect(checkboxWidget.onChanged, isNull);
     });
+
+    testWidgets('is disabled while a request is pending', (
+      WidgetTester tester,
+    ) async {
+      final ext = extensions.debugPaint;
+      final fakeManager = _DelayedServiceExtensionManager();
+      await fakeManager.fakeFrame();
+      await fakeManager.fakeAddServiceExtension(ext.extension);
+      when(mockServiceManager.serviceExtensionManager).thenReturn(fakeManager);
+
+      await tester.pumpWidget(
+        wrap(
+          Scaffold(
+            body: Center(
+              child: ServiceExtensionCheckbox(serviceExtension: ext),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Checkbox>(find.byType(Checkbox)).onChanged,
+        isNotNull,
+      );
+
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      expect(fakeManager.setStateCalls, 1);
+      expect(
+        tester.widget<Checkbox>(find.byType(Checkbox)).onChanged,
+        isNull,
+        reason: 'The checkbox is disabled while the request is pending.',
+      );
+
+      fakeManager.completePendingRequest();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Checkbox>(find.byType(Checkbox)).onChanged,
+        isNotNull,
+      );
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+    });
   });
+
+  group('Structured Errors toggle while pending', () {
+    testWidgets('ignores taps until the request completes', (
+      WidgetTester tester,
+    ) async {
+      final fakeManager = _DelayedServiceExtensionManager();
+      await fakeManager.fakeFrame();
+      await fakeManager.fakeAddServiceExtension(
+        extensions.structuredErrors.extension,
+      );
+      when(mockServiceManager.serviceExtensionManager).thenReturn(fakeManager);
+
+      const button = StructuredErrorsToggle();
+      await tester.pumpWidget(
+        wrap(const Scaffold(body: Center(child: button))),
+      );
+
+      await tester.tap(find.byWidget(button));
+      await tester.pump();
+      expect(toggle.value, true);
+      expect(toggle.onChanged, isNull);
+
+      await tester.tap(find.byWidget(button));
+      await tester.pump();
+      expect(fakeManager.setStateCalls, 1);
+      expect(toggle.value, true, reason: 'A pending tap must not flip it.');
+
+      fakeManager.completePendingRequest();
+      await tester.pumpAndSettle();
+      expect(toggle.onChanged, isNotNull);
+
+      await tester.tap(find.byWidget(button));
+      await tester.pump();
+      expect(fakeManager.setStateCalls, 2);
+      expect(toggle.value, false);
+      fakeManager.completePendingRequest();
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('ServiceExtensionButtonGroup', () {
+    testWidgets('ignores presses while a request is pending', (
+      WidgetTester tester,
+    ) async {
+      final ext = extensions.debugPaint;
+      final fakeManager = _DelayedServiceExtensionManager();
+      await fakeManager.fakeFrame();
+      await fakeManager.fakeAddServiceExtension(ext.extension);
+      when(mockServiceManager.serviceExtensionManager).thenReturn(fakeManager);
+
+      await tester.pumpWidget(
+        wrap(
+          Scaffold(
+            body: Center(child: ServiceExtensionButtonGroup(extensions: [ext])),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final buttonFinder = find.byType(ServiceExtensionButton);
+      final state = fakeManager.getServiceExtensionState(ext.extension);
+
+      await tester.tap(buttonFinder);
+      await tester.pump();
+      await tester.tap(buttonFinder);
+      await tester.pump();
+      expect(
+        fakeManager.setStateCalls,
+        1,
+        reason: 'The second press happened while the first was pending.',
+      );
+
+      fakeManager.completePendingRequest();
+      await tester.pumpAndSettle();
+      expect(state.value.enabled, isTrue);
+
+      await tester.tap(buttonFinder);
+      await tester.pump();
+      expect(fakeManager.setStateCalls, 2);
+      fakeManager.completePendingRequest();
+      await tester.pumpAndSettle();
+      expect(state.value.enabled, isFalse);
+    });
+  });
+}
+
+/// A [FakeServiceExtensionManager] whose [setServiceExtensionState] calls do
+/// not complete until [completePendingRequest] is called, simulating a
+/// connected app that is slow to respond.
+base class _DelayedServiceExtensionManager extends FakeServiceExtensionManager {
+  int setStateCalls = 0;
+
+  Completer<void>? _pendingRequest;
+
+  void completePendingRequest() {
+    _pendingRequest!.complete();
+    _pendingRequest = null;
+  }
+
+  @override
+  Future<void> setServiceExtensionState(
+    String name, {
+    required bool enabled,
+    required Object? value,
+    bool callExtension = true,
+  }) async {
+    // Only delay calls that reach the connected app. The fake itself calls
+    // this with `callExtension: false` to restore state when an extension is
+    // added, and delaying those would block test setup.
+    if (callExtension) {
+      setStateCalls++;
+      final pendingRequest = _pendingRequest = Completer<void>();
+      await pendingRequest.future;
+    }
+    await super.setServiceExtensionState(
+      name,
+      enabled: enabled,
+      value: value,
+      callExtension: callExtension,
+    );
+  }
 }
 
 base class _UnavailableServiceExtensionManager
