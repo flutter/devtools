@@ -106,6 +106,44 @@ void main() {
     expect(str.isPartialObject, isFalse);
   });
 
+  group('isExpandable', () {
+    test('is false for a string without a length', () {
+      final str = buildStringVariable('Hello there!');
+      expect(str.isExpandable, isFalse);
+    });
+
+    // Regression test for https://github.com/flutter/devtools/issues/5377.
+    test('is false for a string with a length', () {
+      const value = 'Hello there!';
+      final str = buildStringVariable(value, length: value.length);
+      expect(str.childCount, equals(value.length));
+      expect(str.isPartialObject, isFalse);
+      expect(str.isExpandable, isFalse);
+    });
+
+    test('is false for a string after its tree is initialized', () {
+      const value = 'Hello there!';
+      final str = buildStringVariable(value, length: value.length)
+        ..treeInitializeComplete = true;
+      expect(str.isExpandable, isFalse);
+    });
+
+    test('is false for a boolean', () {
+      final boolean = buildBooleanVariable(true);
+      expect(boolean.isExpandable, isFalse);
+    });
+
+    test('is true for a non-empty list', () {
+      final list = buildListVariable(length: 3);
+      expect(list.isExpandable, isTrue);
+    });
+
+    test('is true for a non-empty map', () {
+      final map = buildMapVariable(length: 3);
+      expect(map.isExpandable, isTrue);
+    });
+  });
+
   group('toString', () {
     test('string variable', () {
       final str = buildStringVariable('Hello there!');
