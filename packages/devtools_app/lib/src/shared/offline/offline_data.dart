@@ -47,6 +47,9 @@ class OfflineDataController {
   /// connected app with the offline app data while in offline mode.
   ConnectedApp? previousConnectedApp;
 
+  /// The page to return to when exiting offline mode.
+  String? previousPage;
+
   /// Whether DevTools should load offline data for [screenId].
   bool shouldLoadOfflineData(String screenId) {
     return _showingOfflineData.value &&
@@ -55,7 +58,13 @@ class OfflineDataController {
   }
 
   void startShowingOfflineData({required ConnectedApp offlineApp}) {
-    previousConnectedApp = serviceConnection.serviceManager.connectedApp;
+    // Don't overwrite the online state when importing another file while
+    // already in offline mode.
+    if (!_showingOfflineData.value) {
+      previousConnectedApp = serviceConnection.serviceManager.connectedApp;
+      final currentPage = DevToolsRouterDelegate.currentPage;
+      previousPage = currentPage != snapshotScreenId ? currentPage : null;
+    }
     serviceConnection.serviceManager.connectedApp = offlineApp;
     _showingOfflineData.value = true;
   }
@@ -65,6 +74,7 @@ class OfflineDataController {
     _showingOfflineData.value = false;
     offlineDataJson.clear();
     previousConnectedApp = null;
+    previousPage = null;
   }
 }
 
