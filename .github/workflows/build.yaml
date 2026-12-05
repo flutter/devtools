@@ -75,7 +75,7 @@ jobs:
           wget -qO- https://dcm.dev/pgp-key.public | sudo gpg --dearmor -o /usr/share/keyrings/dcm.gpg
           echo 'deb [signed-by=/usr/share/keyrings/dcm.gpg arch=amd64] https://dcm.dev/debian stable main' | sudo tee /etc/apt/sources.list.d/dart_stable.list
           sudo apt-get update
-          sudo apt-get install dcm=1.38.3-1 # To avoid errors add `-1` (build number) to the version
+          sudo apt-get install dcm=1.40.4-1 # To avoid errors add `-1` (build number) to the version
           sudo chmod +x /usr/bin/dcm
           echo "$(dcm --version)"
       - name: Setup Dart SDK
@@ -160,6 +160,26 @@ jobs:
         env:
           BOT: ${{ matrix.bot }}
           PLATFORM: vm
+        run: ./tool/ci/bots.sh
+
+  # Only run on ubuntu-latest because `flutter test --platform chrome` hangs on
+  # windows-latest (see https://github.com/flutter/flutter/issues/162798).
+  test-browser:
+    name: ubuntu-latest test_browser
+    needs: flutter-prep
+    runs-on: ubuntu-latest
+    steps:
+      - name: git clone
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+      - name: Load Cached Flutter SDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ./tool/flutter-sdk
+          key: flutter-sdk-${{ runner.os }}-${{ needs.flutter-prep.outputs.latest_flutter_candidate }}
+      - name: tool/ci/bots.sh
+        env:
+          BOT: test_browser
         run: ./tool/ci/bots.sh
 
   macos-test:
@@ -394,12 +414,4 @@ jobs:
 #        env:
 #          BOT: ${{ matrix.bot }}
 #        run: ./tool/ci/bots.sh
-
-# TODO(https://github.com/flutter/devtools/issues/2437):
-# PLATFORM=chrome is going away. We need to move these tests to run with
-# chromedriver.
-#    - BOT=test_ddc            PLATFORM=chrome
-# PLATFORM=chrome is going away. We need to move these tests to run with
-# chromedriver.
-#   - BOT=test_dart2js        PLATFORM=chrome
 

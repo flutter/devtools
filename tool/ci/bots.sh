@@ -30,8 +30,7 @@ if [ "$BOT" = "main" ]; then
 
 elif [ "$BOT" = "build_ddc" ]; then
 
-    # TODO(https://github.com/flutter/flutter/issues/43538): Remove workaround.
-    flutter build web --pwa-strategy=none --no-tree-shake-icons
+    flutter build web --no-tree-shake-icons
 
 elif [ "$BOT" = "build_dart2js" ]; then
 
@@ -56,12 +55,18 @@ elif [[ "$BOT" == "test_ddc" || "$BOT" == "test_dart2js" ]]; then
     # used to do when integration tests were enabled).
     if [ "$PLATFORM" = "vm" ]; then
         WEBDEV_RELEASE=$USE_WEBDEV_RELEASE flutter test $FILES
-    elif [ "$PLATFORM" = "chrome" ]; then
-        WEBDEV_RELEASE=$USE_WEBDEV_RELEASE flutter test --platform chrome $FILES
     else
         echo "unknown test platform"
         exit 1
     fi
+
+elif [ "$BOT" = "test_browser" ]; then
+    FILES=$(grep -rlE --include='*_test.dart' "@TestOn\(['\"]browser['\"]\)" test | tr '\n' ' ' || true)
+    if [ -z "$FILES" ]; then
+        echo "No @TestOn('browser') test files found in test/"
+        exit 1
+    fi
+    flutter test --platform chrome $FILES
 
 elif [ "$BOT" = "test_webdriver" ]; then
     flutter test webdriver_test

@@ -4,9 +4,12 @@ Use of this source code is governed by a BSD-style license that can be
 found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
 -->
 ## 0.5.2-wip
+* Validated `MessageEvent.origin` and `MessageEvent.source` in `ExtensionManager`
+  and `SimulatedDevToolsController` before processing `postMessage` events,
+  dropping messages from untrusted origins or unexpected window sources.
 * The minimum Dart SDK version is bumped to 3.11.0.
 * The minimum Flutter SDK version is bumped to 3.41.0.
-* Updates `devtools_shared` constraint to `^14.0.1`.
+* Updates `devtools_shared` constraint to `^15.0.0`.
 * Add validation for `pubspec.yaml` existence and valid characters in the `config.yaml` `name` field to the `validate` command.
 * Remove the deprecated `--pwa-strategy` flag from the `build_and_copy` command.
 

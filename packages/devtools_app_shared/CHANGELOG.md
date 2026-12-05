@@ -4,16 +4,23 @@ Use of this source code is governed by a BSD-style license that can be
 found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
 -->
 ## 0.5.2-wip
+* Removed redundant argument values.
+* Fix `forEachIsolateHelper` to rethrow isolate callback exceptions directly
+  using `Future.wait` instead of wrapping them in a `ParallelWaitError`.
 * Fix a `RangeError` thrown by `SplitPane` when the number of children
   changes between rebuilds.
-* Fix garbage collection and timeout issues with the result list in `asyncEval` on both native VM and web.
-* Safely handle RPC errors and unexpected exceptions when calling service extensions in `ServiceExtensionManager`.
+* Fix garbage collection and timeout issues with the result list in `asyncEval`
+  on both native VM and web.
+* Safely handle RPC errors and unexpected exceptions when calling service
+  extensions in `ServiceExtensionManager`.
 * The minimum Dart SDK version is bumped to 3.11.0.
 * The minimum Flutter SDK version is bumped to 3.41.0.
 * Fix `RootInfo.package` to be `null` when the root library is not a `package:` URI,
   such as the `file:` URI of a Dart CLI app started with `dart run`. Previously it
   was the scheme of the URI, such as `file:`, which is not a package.
-* Updates `devtools_shared` constraint to `^14.0.1`.
+* Updates `devtools_shared` constraint to `^15.0.0`.
+* Deprecate `ServiceManager.connectedAppPackageRoot` in favor of
+  `VmService.rootPackageDirectoryForMainIsolate` from `devtools_shared`.
 * Add `windows` to the values of the `togglePlatformMode` service extension.
 
 ## 0.5.1

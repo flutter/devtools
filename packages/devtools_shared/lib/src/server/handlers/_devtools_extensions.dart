@@ -13,7 +13,7 @@ extension _ExtensionsApiHandler on Never {
     DtdInfo? dtd,
   ) async {
     final missingRequiredParams = ServerApi._checkRequiredParameters(
-      [ExtensionsApi.packageRootUriPropertyName],
+      const [ExtensionsApi.vmServiceUriPropertyName],
       queryParams: queryParams,
       api: api,
       requestName: ExtensionsApi.apiServeAvailableExtensions,
@@ -21,19 +21,60 @@ extension _ExtensionsApiHandler on Never {
     if (missingRequiredParams != null) return missingRequiredParams;
 
     final logs = <String>[];
-    final rootFileUriString =
-        queryParams[ExtensionsApi.packageRootUriPropertyName];
+    final warnings = <String>[];
+    final vmServiceUriString =
+        queryParams[ExtensionsApi.vmServiceUriPropertyName];
+    String? rootFileUriString;
+    if (vmServiceUriString != null && vmServiceUriString.isNotEmpty) {
+      final vmServiceUri = normalizeVmServiceUri(vmServiceUriString);
+      if (vmServiceUri == null) {
+        return api.badRequest(
+          'Cannot normalize VM service URI: $vmServiceUriString',
+        );
+      }
+
+      DartToolingDaemon? dartToolingDaemon;
+      try {
+        final dtdUri = dtd?.localUri;
+        if (dtdUri != null) {
+          dartToolingDaemon = await DartToolingDaemon.connect(dtdUri);
+        }
+        final detectRootResponse =
+            await VmServiceHandler.detectRootPackageForVmService(
+              vmServiceUriAsString: vmServiceUriString,
+              vmServiceUri: vmServiceUri,
+              connected: true,
+              dtd: dartToolingDaemon,
+              cacheResult: false,
+            );
+        if (!detectRootResponse.success) {
+          warnings.add(
+            detectRootResponse.message ??
+                'Failed to detect root package for VM service '
+                    '($vmServiceUriString).',
+          );
+        } else {
+          rootFileUriString = detectRootResponse.uri?.toString();
+        }
+      } catch (e) {
+        warnings.add('$e');
+      } finally {
+        await dartToolingDaemon?.close();
+      }
+    }
+    final rootDetectionFailed = warnings.isNotEmpty;
     final result = <String, Object?>{};
 
     /// Helper to return a success response with all available extensions
     /// detected by [extensionsManager].
-    shelf.Response succeedWithAvailableExtensions({String? warning}) {
+    shelf.Response succeedWithAvailableExtensions() {
       final extensions = extensionsManager.devtoolsExtensions
           .map((p) => p.toJson())
           .toList();
       result[ExtensionsApi.extensionsResultPropertyName] = extensions;
-      if (warning != null) {
-        result[ExtensionsApi.extensionsResultWarningPropertyName] = warning;
+      if (warnings.isNotEmpty) {
+        result[ExtensionsApi.extensionsResultWarningPropertyName] = warnings
+            .join('\n');
       }
       return ServerApi._encodeResponse(
         ServerApi._wrapWithLogs(result, logs),
@@ -50,14 +91,19 @@ extension _ExtensionsApiHandler on Never {
     } on ExtensionParsingException catch (e) {
       // For [ExtensionParsingException]s, we should return a success response
       // with a warning message.
-      result[ExtensionsApi.extensionsResultWarningPropertyName] = e.message;
+      warnings.add(e.message);
     } catch (e) {
+      warnings.add('$e');
       // If any extensions were successfully detected, return a success response
       // with a warning.
       if (extensionsManager.devtoolsExtensions.isNotEmpty) {
-        return succeedWithAvailableExtensions(warning: '$e');
+        return succeedWithAvailableExtensions();
       }
-      return api.serverError('$e', logs);
+      return api.serverError(warnings.join('\n'), logs);
+    }
+
+    if (rootDetectionFailed && extensionsManager.devtoolsExtensions.isEmpty) {
+      return api.serverError(warnings.join('\n'), logs);
     }
 
     return succeedWithAvailableExtensions();
@@ -66,6 +112,7 @@ extension _ExtensionsApiHandler on Never {
   static shelf.Response handleExtensionEnabledState(
     ServerApi api,
     Map<String, String> queryParams,
+    ExtensionsManager extensionsManager,
   ) {
     final missingRequiredParams = ServerApi._checkRequiredParameters(
       [
@@ -90,19 +137,52 @@ extension _ExtensionsApiHandler on Never {
     // separators, so the check holds for Windows file URIs as well. Requiring
     // an empty host rejects UNC paths (e.g. `file://server/share/...`) and
     // keeps `toFilePath()` from throwing on a non-local authority.
-    final isFileUri =
-        devtoolsOptionsFileUri.scheme == 'file' &&
-        devtoolsOptionsFileUri.host.isEmpty;
+    final isFileUri = isValidLocalFileUri(devtoolsOptionsFileUri);
     final fileName = isFileUri
         ? p.basename(devtoolsOptionsFileUri.toFilePath())
         : '';
-    if (!isFileUri || fileName != 'devtools_options.yaml') {
+    if (!isFileUri || fileName != devtoolsOptionsFileName) {
       return api.badRequest(
         'Invalid devtoolsOptionsUri: must be a file: URI named '
-        "'devtools_options.yaml'.",
+        "'$devtoolsOptionsFileName'.",
       );
     }
 
+    final requestedOptionsPath = _resolveOptionsFilePath(
+      devtoolsOptionsFileUri,
+    );
+
+    // Make sure that this extension's `devtools_options.yaml` file is
+    // being served by [ExtensionsManager].
+    //
+    // This prevents DevTools from creating missing directories on disk when
+    // this path points outside of the extension directory.
+    final isServedExtensionOptionsFile =
+        requestedOptionsPath != null &&
+        extensionsManager.devtoolsExtensions.any((ext) {
+          final uri = Uri.tryParse(ext.devtoolsOptionsUri);
+          if (uri == null) return false;
+          if (isValidLocalFileUri(uri)) {
+            // If these are equal, there's no need to call
+            // _resolveOptionsFilePath again, so return early.
+            final servedPathUnresolved = p.normalize(uri.toFilePath());
+            if (p.equals(servedPathUnresolved, requestedOptionsPath)) {
+              return true;
+            }
+          }
+          final servedPath = _resolveOptionsFilePath(uri);
+          return servedPath != null &&
+              p.equals(servedPath, requestedOptionsPath);
+        });
+
+    if (!isServedExtensionOptionsFile) {
+      return api.badRequest(
+        'Invalid devtoolsOptionsUri: must belong to a currently served '
+        'DevTools extension.',
+      );
+    }
+
+    final optionsFileUri = Uri.file(requestedOptionsPath);
     final extensionName = queryParams[ExtensionsApi.extensionNamePropertyName]!;
     final extensionPackage =
         queryParams[ExtensionsApi.extensionPackagePropertyName];
@@ -110,7 +190,7 @@ extension _ExtensionsApiHandler on Never {
     final activate = queryParams[ExtensionsApi.enabledStatePropertyName];
     if (activate != null) {
       final newState = ServerApi._devToolsOptions.setExtensionEnabledState(
-        devtoolsOptionsUri: devtoolsOptionsFileUri,
+        devtoolsOptionsUri: optionsFileUri,
         extensionName: extensionName,
         packageName: extensionPackage,
         enable: bool.parse(activate),
@@ -119,10 +199,35 @@ extension _ExtensionsApiHandler on Never {
     }
     final activationState = ServerApi._devToolsOptions
         .lookupExtensionEnabledState(
-          devtoolsOptionsUri: devtoolsOptionsFileUri,
+          devtoolsOptionsUri: optionsFileUri,
           extensionName: extensionName,
           packageName: extensionPackage,
         );
     return ServerApi._encodeResponse(activationState.name, api: api);
+  }
+
+  /// Resolves symbolic links on the parent directory of [uri] to return the
+  /// absolute path to `devtools_options.yaml`.
+  ///
+  /// Returns the actual file path to `devtools_options.yaml`, or `null` if
+  /// [uri] is not a local `file:` URI, its parent directory does not exist, or
+  /// the `devtools_options.yaml` file itself is a symbolic link.
+  static String? _resolveOptionsFilePath(Uri uri) {
+    if (!isValidLocalFileUri(uri)) return null;
+
+    final filePath = p.normalize(uri.toFilePath());
+    if (p.basename(filePath) != devtoolsOptionsFileName) return null;
+
+    final parentDir = Directory(p.dirname(filePath));
+    if (!parentDir.existsSync()) return null;
+
+    try {
+      final resolvedParent = p.normalize(parentDir.resolveSymbolicLinksSync());
+      final resolvedFilePath = p.join(resolvedParent, devtoolsOptionsFileName);
+      if (FileSystemEntity.isLinkSync(resolvedFilePath)) return null;
+      return resolvedFilePath;
+    } on FileSystemException {
+      return null;
+    }
   }
 }

@@ -7,17 +7,196 @@ part of '../server_api.dart';
 /// A namespace for VM service related server request handlers.
 @visibleForTesting
 extension VmServiceHandler on Never {
+  /// File name of a Dart or Flutter package manifest.
+  static const _pubspecYamlFileName = 'pubspec.yaml';
+
+  /// Name of the Dart tooling metadata directory in a package root.
+  static const _dartToolDirName = '.dart_tool';
+
+  /// File name of the package configuration file inside [_dartToolDirName].
+  static const _packageConfigJsonFileName = 'package_config.json';
+
+  /// Environment variables holding the user's home directory on POSIX (`HOME`)
+  /// and Windows (`USERPROFILE`).
+  static const _homeEnvVarKeys = ['HOME', 'USERPROFILE'];
+
   /// Stores the calculated package roots for VM service connections that are
   /// initiated in [handleNotifyForVmServiceConnection].
   ///
-  /// This map is used to lookup package roots for a particular VM service when
+  /// Entries are populated when [detectRootPackageForVmService] is called with
+  /// `connected: true` and `cacheResult: true` (e.g., from
+  /// [handleNotifyForVmServiceConnection] when DevTools server started DTD).
+  ///
+  /// This map is used both to avoid redundant VM service lookups (including
+  /// from [_ExtensionsApiHandler.handleServeAvailableExtensions], which reads
+  /// from this cache without populating it since callers like
+  /// `ExtensionService(fixedVmServiceUri:)` do not send disconnect
+  /// notifications) and to look up the root to remove when
   /// [handleNotifyForVmServiceConnection] is called for a VM service disconnect
   /// in DevTools app.
-  ///
-  /// If the Dart Tooling Daemon was not started by DevTools, this map will
-  /// never be used.
   static final _packageRootsForVmServiceConnections = <String, Uri>{};
 
+  /// Caches [rootPackageUri] for [vmServiceUriAsString] in tests.
+  @visibleForTesting
+  static void setPackageRootForVmServiceForTesting(
+    String vmServiceUriAsString,
+    Uri rootPackageUri,
+  ) {
+    final normalizedUri = normalizeVmServiceUri(vmServiceUriAsString);
+    if (normalizedUri == null) {
+      throw ArgumentError.value(
+        vmServiceUriAsString,
+        'vmServiceUriAsString',
+        'Cannot normalize VM service URI',
+      );
+    }
+    _packageRootsForVmServiceConnections[normalizedUri.toString()] =
+        rootPackageUri;
+  }
+
+  /// Clears cached package roots between tests.
+  @visibleForTesting
+  static void clearPackageRootsForTesting() {
+    _packageRootsForVmServiceConnections.clear();
+  }
+
+  /// Validates that [rootPackageUri] is a local `file://` URI pointing to an
+  /// existing Dart or Flutter package directory, and not the filesystem root or
+  /// the user's home directory (or an ancestor of it).
+  ///
+  /// Returns the symlink-resolved [Uri] if [rootPackageUri] is valid, or an
+  /// error message if it must be rejected.
+  @visibleForTesting
+  static ({Uri? resolvedUri, String? error}) validateRootPackageUri(
+    Uri rootPackageUri, {
+    Map<String, String>? environment,
+  }) {
+    if (!isValidLocalFileUri(rootPackageUri)) {
+      return (
+        resolvedUri: null,
+        error:
+            'Invalid package root URI ($rootPackageUri): '
+            '$invalidLocalFileUriMessage',
+      );
+    }
+
+    final dirPath = p.normalize(rootPackageUri.toFilePath());
+    final dir = Directory(dirPath);
+    if (!dir.existsSync()) {
+      return (
+        resolvedUri: null,
+        error:
+            'Invalid package root URI ($rootPackageUri): directory does not '
+            'exist.',
+      );
+    }
+
+    final String resolvedDirPath;
+    try {
+      resolvedDirPath = p.normalize(dir.resolveSymbolicLinksSync());
+    } on FileSystemException catch (e) {
+      return (
+        resolvedUri: null,
+        error:
+            'Invalid package root URI ($rootPackageUri): failed to resolve '
+            'symbolic links ($e).',
+      );
+    }
+
+    final resolvedUri = Uri.file(resolvedDirPath);
+    if (!isValidLocalFileUri(resolvedUri)) {
+      return (
+        resolvedUri: null,
+        error:
+            'Invalid package root URI ($rootPackageUri): '
+            '$invalidLocalFileUriMessage',
+      );
+    }
+
+    if (p.equals(resolvedDirPath, p.rootPrefix(resolvedDirPath))) {
+      return (
+        resolvedUri: null,
+        error:
+            'Invalid package root URI ($rootPackageUri): cannot be the '
+            'filesystem root.',
+      );
+    }
+
+    if (_isUserHomeOrAncestorDirectory(
+      resolvedDirPath,
+      environment: environment ?? Platform.environment,
+    )) {
+      return (
+        resolvedUri: null,
+        error:
+            'Invalid package root URI ($rootPackageUri): cannot be the user '
+            'home directory or an ancestor of it.',
+      );
+    }
+
+    final hasPubspec = File(
+      p.join(resolvedDirPath, _pubspecYamlFileName),
+    ).existsSync();
+    final hasPackageConfig = File(
+      p.join(resolvedDirPath, _dartToolDirName, _packageConfigJsonFileName),
+    ).existsSync();
+    if (!hasPubspec && !hasPackageConfig) {
+      return (
+        resolvedUri: null,
+        error:
+            'Invalid package root URI ($rootPackageUri): directory does not '
+            'contain $_pubspecYamlFileName or '
+            '$_dartToolDirName/$_packageConfigJsonFileName.',
+      );
+    }
+
+    return (resolvedUri: resolvedUri, error: null);
+  }
+
+  /// Returns whether [resolvedDirPath] matches or is an ancestor of the
+  /// current user's home directory from `HOME` or `USERPROFILE`.
+  static bool _isUserHomeOrAncestorDirectory(
+    String resolvedDirPath, {
+    required Map<String, String> environment,
+  }) {
+    for (final envKey in _homeEnvVarKeys) {
+      final homePath = environment[envKey];
+      if (homePath == null || homePath.isEmpty) continue;
+      final normalizedHome = p.normalize(homePath);
+      String resolvedHome;
+      try {
+        resolvedHome = p.normalize(
+          Directory(normalizedHome).resolveSymbolicLinksSync(),
+        );
+      } on FileSystemException {
+        resolvedHome = normalizedHome;
+      }
+      if (p.equals(resolvedDirPath, resolvedHome) ||
+          p.isWithin(resolvedDirPath, resolvedHome)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Handles an [apiNotifyForVmServiceConnection] request notifying the
+  /// DevTools server that a DevTools client connected to or disconnected from a
+  /// VM service.
+  ///
+  /// Expects [queryParams] to contain [apiParameterValueKey] (the VM service
+  /// URI) and [apiParameterVmServiceConnected] (`'true'` or `'false'`).
+  ///
+  /// When the DevTools server owns the Dart Tooling Daemon (DevTools was
+  /// launched outside of the IDE, and [dtd] has both a [DtdInfo.localUri] and a
+  /// [DtdInfo.secret]), this registers or unregisters the VM service with DTD,
+  /// resolves and validates the app's package root via
+  /// [detectRootPackageForVmService], and updates DTD's IDE workspace roots via
+  /// [updateDtdWorkspaceRoots].
+  ///
+  /// Returns a [ServerApi.success] no-op response via [api] if [dtd] is
+  /// unavailable or has no secret, [ServerApi.badRequest] if required
+  /// parameters are missing or invalid, or [ServerApi.serverError] if package
+  /// root detection or DTD communication fails.
   static Future<shelf.Response> handleNotifyForVmServiceConnection(
     ServerApi api,
     Map<String, String> queryParams,
@@ -110,13 +289,17 @@ extension VmServiceHandler on Never {
     required String vmServiceUriAsString,
     required Uri vmServiceUri,
     required bool connected,
-    required DartToolingDaemon dtd,
+    required DartToolingDaemon? dtd,
+    bool cacheResult = true,
   }) async {
+    final normalizedUriAsString = vmServiceUri.toString();
     final Uri rootPackageUri;
     if (connected) {
-      // TODO(kenz): should we first try to lookup the root from
-      // [_packageRootsForVmServiceConnections]? Could the root library of the
-      // main isolate change during the lifetime of a VM service instance?
+      final cachedRoot =
+          _packageRootsForVmServiceConnections[normalizedUriAsString];
+      if (cachedRoot != null) {
+        return (success: true, message: null, uri: cachedRoot);
+      }
 
       VmService? vmService;
       try {
@@ -126,7 +309,9 @@ extension VmServiceHandler on Never {
           serviceFactory: VmService.defaultFactory,
         );
 
-        final root = await vmService.rootPackageDirectoryForMainIsolate(dtd);
+        final root = await vmService.rootPackageDirectoryForMainIsolate(
+          dtd: dtd,
+        );
         if (root == null) {
           return (
             success: false,
@@ -136,9 +321,25 @@ extension VmServiceHandler on Never {
             uri: null,
           );
         }
-        rootPackageUri = Uri.parse(root);
-        _packageRootsForVmServiceConnections[vmServiceUriAsString] =
-            rootPackageUri;
+        final parsedRoot = Uri.tryParse(root);
+        if (parsedRoot == null) {
+          return (
+            success: false,
+            message:
+                'Invalid package root URI ($root): '
+                '$invalidLocalFileUriMessage',
+            uri: null,
+          );
+        }
+        final (:resolvedUri, :error) = validateRootPackageUri(parsedRoot);
+        if (resolvedUri == null) {
+          return (success: false, message: error, uri: null);
+        }
+        rootPackageUri = resolvedUri;
+        if (cacheResult) {
+          _packageRootsForVmServiceConnections[normalizedUriAsString] =
+              rootPackageUri;
+        }
       } catch (e) {
         return (
           success: false,
@@ -150,8 +351,8 @@ extension VmServiceHandler on Never {
         vmService = null;
       }
     } else {
-      final cachedRootForVmService =
-          _packageRootsForVmServiceConnections[vmServiceUriAsString];
+      final cachedRootForVmService = _packageRootsForVmServiceConnections
+          .remove(normalizedUriAsString);
       if (cachedRootForVmService == null) {
         // If there is no root to remove, there is nothing for us to do.
         return (success: true, message: null, uri: null);
@@ -178,62 +379,6 @@ extension VmServiceHandler on Never {
         : (currentRoots..remove(rootFromVmService)).toList();
     await dtd.setIDEWorkspaceRoots(dtdConnectionInfo.secret!, newRoots);
     return api.success();
-  }
-}
-
-extension on VmService {
-  Future<String?> rootPackageDirectoryForMainIsolate(
-    DartToolingDaemon dtd,
-  ) async {
-    final fileUriString = await _rootLibraryForMainIsolate;
-    return fileUriString != null
-        ? await packageRootFromFileUriString(fileUriString, dtd: dtd)
-        : null;
-  }
-
-  Future<String?> get _rootLibraryForMainIsolate async {
-    final mainIsolate = await _detectMainIsolate;
-    final rootLib = mainIsolate.rootLib?.uri;
-    if (rootLib == null) return null;
-
-    final fileUriAsString = (await lookupResolvedPackageUris(mainIsolate.id!, [
-      rootLib,
-    ])).uris?.first;
-    return fileUriAsString;
-  }
-
-  /// Uses heuristics to detect the main isolate.
-  ///
-  /// Assumes an isolate is the main isolate if it meets any of the criteria in
-  /// the following order:
-  ///
-  /// 1. The isolate is the main Flutter isolate.
-  /// 2. The isolate has ':main(' in its name.
-  /// 3. The isolate is the first in the list of isolates on the VM.
-  Future<Isolate> get _detectMainIsolate async {
-    final isolateRefs = (await getVM()).isolates!;
-    final isolateCandidates = await isolateRefs
-        .map((ref) async => (ref: ref, isolate: await getIsolate(ref.id!)))
-        .wait;
-
-    Isolate? mainIsolate;
-    for (final isolate in isolateCandidates) {
-      final isFlutterIsolate = (isolate.isolate.extensionRPCs ?? []).any(
-        (ext) => ext.startsWith('ext.flutter'),
-      );
-      if (isFlutterIsolate) {
-        mainIsolate = isolate.isolate;
-        break;
-      }
-    }
-    mainIsolate ??= isolateCandidates
-        .firstWhereOrNull((isolate) => isolate.ref.name!.contains(':main('))
-        ?.isolate;
-
-    // Fallback to selecting the first isolate in the list.
-    mainIsolate ??= isolateCandidates.first.isolate;
-
-    return mainIsolate;
   }
 }
 
