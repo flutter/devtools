@@ -150,6 +150,7 @@ void main() {
         await pumpMemoryScreen(tester);
 
         expect(find.byType(AllocationProfileTableView), findsOneWidget);
+        expect(controller.profile!.currentAllocationProfile.value, isNotNull);
         expect(controller.chart.data.timeline.data, hasLength(sampleCount));
       });
     });
