@@ -34,18 +34,42 @@ const flutterEngineRasterCache = '_flutter.estimateRasterCacheMemory';
 /// Allowed URI schemes for VM service connections.
 const _allowedVmServiceSchemes = {'http', 'https', 'ws', 'wss', 'sse', 'sses'};
 
-/// Regular expression matching IPv4 loopback addresses (`127.0.0.0/8`).
-final _ipv4LoopbackRegex = RegExp(
-  r'^127(?:\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)){3}$',
-);
+/// Canonical 16-byte representation of the IPv6 loopback address (`::1`).
+const _ipv6LoopbackBytes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
 
-/// Returns whether [host] is a loopback host (`localhost`, `::1`, or
-/// an IPv4 address in `127.0.0.0/8`).
+/// First octet of IPv4 loopback addresses (`127.0.0.0/8`).
+const _ipv4LoopbackFirstOctet = 127;
+
+/// Returns whether [host] is a loopback host (`localhost`, an IPv4 address in
+/// `127.0.0.0/8`, or the IPv6 loopback address `::1`).
+///
+/// This implementation is web-safe and uses [Uri.parseIPv4Address] and
+/// [Uri.parseIPv6Address] so it can be shared across server, app, and extension
+/// code without depending on `dart:io`.
 bool isLoopbackHost(String host) {
   final normalizedHost = host.toLowerCase();
-  return normalizedHost == 'localhost' ||
-      normalizedHost == '::1' ||
-      _ipv4LoopbackRegex.hasMatch(normalizedHost);
+  if (normalizedHost == 'localhost') return true;
+  if (normalizedHost.isEmpty) return false;
+
+  if (normalizedHost.contains(':')) {
+    try {
+      final bytes = Uri.parseIPv6Address(normalizedHost);
+      return const ListEquality<int>().equals(bytes, _ipv6LoopbackBytes);
+    } on FormatException {
+      return false;
+    }
+  }
+
+  try {
+    final bytes = Uri.parseIPv4Address(normalizedHost);
+    // Require canonical decimal formatting to reject leading zeros (e.g.
+    // `0127.0.0.1`), which Dart SDKs prior to 3.10 accept and OS resolvers may
+    // interpret as octal.
+    return bytes[0] == _ipv4LoopbackFirstOctet &&
+        bytes.join('.') == normalizedHost;
+  } on FormatException {
+    return false;
+  }
 }
 
 /// Returns a normalized vm service uri.

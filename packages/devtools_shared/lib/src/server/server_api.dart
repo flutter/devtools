@@ -177,7 +177,7 @@ class ServerApi {
   /// in [allowedOrigins].
   static bool _isAllowedHost(String host, List<Uri> allowedOrigins) {
     if (host.isEmpty) return false;
-    if (_isLoopbackHost(host)) return true;
+    if (isLoopbackHost(host)) return true;
 
     for (final allowedOrigin in allowedOrigins) {
       if (allowedOrigin.host.isEmpty) continue;
@@ -190,7 +190,7 @@ class ServerApi {
   /// host, and port of an HTTP(S) URI in [allowedOrigins].
   static bool _isAllowedOrigin(Uri originUri, List<Uri> allowedOrigins) {
     if (originUri.host.isEmpty) return false;
-    if (_isLoopbackHost(originUri.host)) return true;
+    if (isLoopbackHost(originUri.host)) return true;
 
     for (final allowedOrigin in allowedOrigins) {
       if (!_isHttpOrHttps(allowedOrigin)) continue;
@@ -209,14 +209,6 @@ class ServerApi {
     final addrB = InternetAddress.tryParse(b);
     if (addrA == null || addrB == null) return false;
     return const ListEquality<int>().equals(addrA.rawAddress, addrB.rawAddress);
-  }
-
-  /// Returns whether [host] is a loopback host
-  /// (`localhost`, `127.x.x.x`, or `::1`).
-  static bool _isLoopbackHost(String host) {
-    if (host.toLowerCase() == 'localhost') return true;
-    final address = InternetAddress.tryParse(host);
-    return address?.isLoopback ?? false;
   }
 
   /// Handles all requests.
