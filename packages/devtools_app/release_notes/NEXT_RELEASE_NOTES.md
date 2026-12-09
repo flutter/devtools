@@ -15,7 +15,8 @@ To learn more about DevTools, check out the
 
 ## General updates
 
-TODO: Remove this section if there are not any updates.
+* Consolidated loopback host checking and improved web safety across shared utilities.
+  [#10112](https://github.com/flutter/devtools/pull/10112)
 
 ## Inspector updates
 
