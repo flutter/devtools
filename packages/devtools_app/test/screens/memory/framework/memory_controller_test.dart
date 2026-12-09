@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:devtools_app/devtools_app.dart';
+import 'package:devtools_app/src/screens/memory/panes/diff/controller/snapshot_item.dart';
 import 'package:devtools_app/src/screens/memory/shared/heap/class_filter.dart';
 import 'package:devtools_app_shared/service.dart' show RootInfo;
 import 'package:devtools_app_shared/utils.dart';
@@ -102,6 +103,40 @@ void main() {
 
       scene.controller.profile!.setFilter(_filter2);
       _verifyFiltersAreEqual(scene, _filter2);
+    },
+  );
+
+  testWidgetsWithWindowSize(
+    'data for reviewing history does not share disposable objects',
+    _windowSize,
+    (WidgetTester tester) async {
+      await _pumpScene(tester, scene);
+      await scene.takeSnapshot(tester);
+
+      final controller = scene.controller;
+      final snapshot =
+          controller.diff.core.snapshots.value.last as SnapshotDataItem;
+      final offlineData = MemoryController.createOfflineData(
+        controller.prepareOfflineScreenData().data,
+      );
+      addTearDown(() {
+        offlineData.diff.dispose();
+        offlineData.profile?.dispose();
+        offlineData.chart.dispose();
+        offlineData.trace?.dispose();
+      });
+      final offlineSnapshot =
+          offlineData.diff.core.snapshots.value.last as SnapshotDataItem;
+
+      expect(offlineData.diff, isNot(same(controller.diff)));
+      expect(offlineData.profile, isNot(same(controller.profile)));
+      expect(offlineData.chart, isNot(same(controller.chart.data)));
+      expect(offlineData.trace, isNot(same(controller.trace)));
+      expect(offlineSnapshot, isNot(same(snapshot)));
+
+      // Heap graphs are not disposable, so they are passed without copying.
+      await tester.runAsync(() => offlineSnapshot.process);
+      expect(offlineSnapshot.heap!.graph, same(snapshot.heap!.graph));
     },
   );
 
