@@ -31,6 +31,26 @@ void main() {
       );
     });
 
+    test('showSemanticsDebugger is properly configured', () {
+      expect(
+        showSemanticsDebugger.extension,
+        equals('ext.flutter.showSemanticsDebugger'),
+      );
+      expect(showSemanticsDebugger.enabledValue, isTrue);
+      expect(showSemanticsDebugger.disabledValue, isFalse);
+      expect(
+        serviceExtensionsAllowlist[showSemanticsDebugger.extension],
+        equals(showSemanticsDebugger),
+      );
+    });
+
+    test('showSemanticsDebugger is in unsafe before first frame set', () {
+      expect(
+        isUnsafeBeforeFirstFlutterFrame('ext.flutter.showSemanticsDebugger'),
+        isTrue,
+      );
+    });
+
     test(
       'ServiceExtensionManager handles RPCError / DWDS Promise collected gracefully',
       () async {
