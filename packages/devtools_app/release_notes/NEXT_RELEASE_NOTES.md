@@ -41,6 +41,8 @@ such as black or white, are now adjusted to remain legible.
 * Validated package root URIs detected from VM service connections before
   registering them as Dart Tooling Daemon (DTD) IDE workspace roots.
   [#10096](https://github.com/flutter/devtools/pull/10096)
+* Consolidated loopback host checking and improved web safety across shared utilities.
+  [#10112](https://github.com/flutter/devtools/pull/10112)
 
 ## Inspector updates
 
