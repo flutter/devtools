@@ -60,7 +60,8 @@ TODO: Remove this section if there are not any updates.
 
 ## DevTools extension updates
 
-TODO: Remove this section if there are not any updates.
+* Improved extension security and reliability by deriving the unique `screenId` for DevTools extension tabs from `packageName` instead of the user-facing display name, preventing tab ID collisions or banner message hijacking.
+  [#10111](https://github.com/flutter/devtools/pull/10111)
 
 ## Advanced developer mode updates
 
