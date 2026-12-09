@@ -18,6 +18,10 @@ To learn more about DevTools, check out the
 * Consolidated loopback host checking and improved web safety across shared utilities.
   [#10112](https://github.com/flutter/devtools/pull/10112)
 
+* Fixed an issue where Dart and Flutter web apps compiled with WebAssembly
+  (Wasm) or modern web libraries (such as `package:web`) were not recognized as
+  web applications. [#10045](https://github.com/flutter/devtools/pull/10045)
+
 ## Inspector updates
 
 TODO: Remove this section if there are not any updates.
