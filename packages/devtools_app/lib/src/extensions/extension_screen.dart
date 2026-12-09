@@ -137,11 +137,4 @@ extension ExtensionConfigExtension on DevToolsExtensionConfig {
       // The code point is dynamic. Flutter Icon Tree Shaking disabled.
       // ignore: non_const_argument_for_const_parameter
       IconData(materialIconCodePoint, fontFamily: 'MaterialIcons');
-
-  /// The unique screen ID for this extension's tab in DevTools.
-  ///
-  /// Derived from [packageName] (falling back to [name] if empty) so that a
-  /// package with a spoofed `name` in `config.yaml` cannot collide with another
-  /// package's tab.
-  String get screenId => '${packageName.isNotEmpty ? packageName : name}_ext';
 }
