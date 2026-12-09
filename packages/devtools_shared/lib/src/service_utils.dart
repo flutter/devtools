@@ -34,6 +34,12 @@ const flutterEngineRasterCache = '_flutter.estimateRasterCacheMemory';
 /// Allowed URI schemes for VM service connections.
 const _allowedVmServiceSchemes = {'http', 'https', 'ws', 'wss', 'sse', 'sses'};
 
+/// Canonical 16-byte representation of the IPv6 loopback address (`::1`).
+const _ipv6LoopbackBytes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+
+/// First octet of IPv4 loopback addresses (`127.0.0.0/8`).
+const _ipv4LoopbackFirstOctet = 127;
+
 /// Returns whether [host] is a loopback host (`localhost`, an IPv4 address in
 /// `127.0.0.0/8`, or the IPv6 loopback address `::1`).
 ///
@@ -48,10 +54,7 @@ bool isLoopbackHost(String host) {
   if (normalizedHost.contains(':')) {
     try {
       final bytes = Uri.parseIPv6Address(normalizedHost);
-      for (var i = 0; i < 15; i++) {
-        if (bytes[i] != 0) return false;
-      }
-      return bytes[15] == 1;
+      return const ListEquality<int>().equals(bytes, _ipv6LoopbackBytes);
     } on FormatException {
       return false;
     }
@@ -59,7 +62,11 @@ bool isLoopbackHost(String host) {
 
   try {
     final bytes = Uri.parseIPv4Address(normalizedHost);
-    return bytes[0] == 127;
+    // Require canonical decimal formatting to reject leading zeros (e.g.
+    // `0127.0.0.1`), which Dart SDKs prior to 3.10 accept and OS resolvers may
+    // interpret as octal.
+    return bytes[0] == _ipv4LoopbackFirstOctet &&
+        bytes.join('.') == normalizedHost;
   } on FormatException {
     return false;
   }
