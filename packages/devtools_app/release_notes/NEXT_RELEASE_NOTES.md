@@ -36,7 +36,7 @@ TODO: Remove this section if there are not any updates.
 
 ## Debugger updates
 
-TODO: Remove this section if there are not any updates.
+* Improved the visibility of breakpoints by making them larger and red in the code view and the breakpoints list. [#10121](https://github.com/flutter/devtools/pull/10121)
 
 ## Network profiler updates
 

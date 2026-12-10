@@ -927,11 +927,12 @@ class GutterItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    final breakpointColor = theme.colorScheme.primary;
+    final breakpointColor = theme.colorScheme.error;
+    final pausedColor = theme.colorScheme.primary;
     final subtleColor = theme.unselectedWidgetColor;
 
-    const bpBoxSize = breakpointRadius * 2;
-    const executionPointIndent = 10.0;
+    const bpBoxSize = breakpointDiameter;
+    const executionPointIndent = 14.0;
     Color? color;
     TextStyle? coverageTextStyleOverride;
     final hasCoverage = coverageHit;
@@ -964,7 +965,7 @@ class GutterItem extends StatelessWidget {
                   height: bpBoxSize,
                   child: Center(
                     child: createAnimatedCircleWidget(
-                      isBreakpoint ? breakpointRadius : executableLineRadius,
+                      isBreakpoint ? breakpointDiameter : executableLineRadius,
                       isBreakpoint ? breakpointColor : subtleColor,
                     ),
                   ),
@@ -985,7 +986,7 @@ class GutterItem extends StatelessWidget {
                 child: Icon(
                   Icons.label,
                   size: defaultIconSize,
-                  color: breakpointColor,
+                  color: pausedColor,
                 ),
               ),
             ),
