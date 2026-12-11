@@ -18,6 +18,10 @@ To learn more about DevTools, check out the
 * Consolidated loopback host checking and improved web safety across shared utilities.
   [#10112](https://github.com/flutter/devtools/pull/10112)
 
+* Disabled service extension toggles, such as "Show Guidelines", while waiting
+  for the connected app to respond, so repeated clicks no longer leave them out
+  of sync with the app. [#3199](https://github.com/flutter/devtools/issues/3199)
+
 ## Inspector updates
 
 TODO: Remove this section if there are not any updates.
