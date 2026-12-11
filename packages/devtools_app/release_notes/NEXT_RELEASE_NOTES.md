@@ -36,7 +36,9 @@ TODO: Remove this section if there are not any updates.
 
 ## Debugger updates
 
-TODO: Remove this section if there are not any updates.
+* Fixed an issue where String variables showed an expand arrow (`>`) in the
+  variables tree even though they cannot be expanded.
+  [#5377](https://github.com/flutter/devtools/issues/5377)
 
 ## Network profiler updates
 
