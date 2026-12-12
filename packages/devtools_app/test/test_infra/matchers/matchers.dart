@@ -135,13 +135,12 @@ class AlwaysTrueMatcher extends Matcher {
   }
 }
 
-// TODO(https://github.com/flutter/devtools/issues/4060): add a check to the
-// bots script that verifies we never use [matchesGoldenFile] directly.
 /// A matcher for testing DevTools goldens which will always return true when
 /// the platform is not MacOS.
 ///
 /// This should always be used instead of [matchesGoldenFile] for testing
-/// DevTools golden images.
+/// DevTools golden images. `dt repo-check` fails if [matchesGoldenFile] is
+/// called directly anywhere else.
 Matcher matchesDevToolsGolden(Object key) {
   return golden_matcher.matchesDevToolsGolden(key);
 }
