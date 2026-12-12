@@ -36,7 +36,9 @@ TODO: Remove this section if there are not any updates.
 
 ## Debugger updates
 
-TODO: Remove this section if there are not any updates.
+* In the "Open file" search, long paths now keep the file name visible
+  by clipping the start of the path instead of the end.
+  [#10124](https://github.com/flutter/devtools/pull/10124)
 
 ## Network profiler updates
 

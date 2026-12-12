@@ -287,6 +287,9 @@ class AutoComplete extends StatefulWidget {
   /// [onTap] method to call when item in drop-down list is tapped.
   /// [bottom] display drop-down below (true) the TextField or above (false)
   /// the TextField.
+  /// [keepEndVisible] when an entry is too long for the drop-down, clip its
+  /// start instead of its end (e.g. so the file name of a long path stays
+  /// visible).
   const AutoComplete(
     this.controller, {
     super.key,
@@ -294,6 +297,7 @@ class AutoComplete extends StatefulWidget {
     required this.onTap,
     bool bottom = true, // If false placed above.
     bool maxWidth = true,
+    this.keepEndVisible = false,
   }) : isBottom = bottom,
        isMaxWidth = maxWidth;
 
@@ -302,6 +306,7 @@ class AutoComplete extends StatefulWidget {
   final SelectAutoComplete onTap;
   final bool isBottom;
   final bool isMaxWidth;
+  final bool keepEndVisible;
 
   @override
   AutoCompleteState createState() => AutoCompleteState();
@@ -326,6 +331,7 @@ class AutoCompleteState extends State<AutoComplete> with AutoDisposeMixin {
         onTap: onTap,
         bottom: bottom,
         maxWidth: isMaxWidth,
+        keepEndVisible: autoComplete.keepEndVisible,
       );
     });
   }
@@ -396,6 +402,7 @@ class AutoCompleteState extends State<AutoComplete> with AutoDisposeMixin {
           onTap: autoComplete.onTap,
           highlightColor: colorScheme.autoCompleteHighlightColor,
           defaultColor: colorScheme.surface,
+          keepEndVisible: autoComplete.keepEndVisible,
         ),
       );
     }
@@ -462,6 +469,7 @@ class AutoCompleteTile extends StatelessWidget {
     required this.onTap,
     required this.highlightColor,
     required this.defaultColor,
+    this.keepEndVisible = false,
   });
 
   final TextSpan textSpan;
@@ -470,6 +478,10 @@ class AutoCompleteTile extends StatelessWidget {
   final SelectAutoComplete onTap;
   final Color highlightColor;
   final Color defaultColor;
+
+  /// Whether to clip the start of the text instead of its end when the text
+  /// does not fit.
+  final bool keepEndVisible;
 
   @override
   Widget build(BuildContext context) {
@@ -494,11 +506,40 @@ class AutoCompleteTile extends StatelessWidget {
                   : defaultColor,
               padding: const EdgeInsets.symmetric(horizontal: denseSpacing),
               alignment: Alignment.centerLeft,
-              child: Text.rich(textSpan, maxLines: 1),
+              child: keepEndVisible
+                  ? _EndVisibleText(textSpan)
+                  : Text.rich(textSpan, maxLines: 1),
             );
           },
         ),
       ),
+    );
+  }
+}
+
+/// Single-line text that is left-aligned when it fits and shows its end,
+/// clipping its start, when it does not.
+class _EndVisibleText extends StatelessWidget {
+  const _EndVisibleText(this.textSpan);
+
+  final TextSpan textSpan;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return ClipRect(
+          child: OverflowBox(
+            minWidth: constraints.maxWidth,
+            maxWidth: double.infinity,
+            alignment: Alignment.centerRight,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text.rich(textSpan, maxLines: 1, softWrap: false),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -633,6 +674,7 @@ mixin AutoCompleteSearchControllerMixin on SearchControllerMixin {
     required SelectAutoComplete onTap,
     bool bottom = true,
     bool maxWidth = true,
+    bool keepEndVisible = false,
   }) {
     return OverlayEntry(
       builder: (context) {
@@ -642,6 +684,7 @@ mixin AutoCompleteSearchControllerMixin on SearchControllerMixin {
           onTap: onTap,
           bottom: bottom,
           maxWidth: maxWidth,
+          keepEndVisible: keepEndVisible,
         );
       },
     );
@@ -663,6 +706,7 @@ mixin AutoCompleteSearchControllerMixin on SearchControllerMixin {
     required SelectAutoComplete onTap,
     bool bottom = true,
     bool maxWidth = true,
+    bool keepEndVisible = false,
   }) {
     if (autoCompleteOverlay != null) {
       closeAutoCompleteOverlay();
@@ -673,6 +717,7 @@ mixin AutoCompleteSearchControllerMixin on SearchControllerMixin {
       onTap: onTap,
       bottom: bottom,
       maxWidth: maxWidth,
+      keepEndVisible: keepEndVisible,
     );
 
     Overlay.of(context).insert(autoCompleteOverlay!);
