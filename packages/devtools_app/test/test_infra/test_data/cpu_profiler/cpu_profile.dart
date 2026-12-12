@@ -1500,7 +1500,7 @@ const testTagRootedStackFrameStringGolden = '''
 ''';
 
 const tagRootedBottomUpGolden = '''
-  TagA - children: 4 - excl: 0 - incl: 10
+  TagA - children: 4 - excl: 10 - incl: 10
     C - children: 2 - excl: 4 - incl: 4
       B - children: 1 - excl: 2 - incl: 2
         A - children: 0 - excl: 2 - incl: 2
