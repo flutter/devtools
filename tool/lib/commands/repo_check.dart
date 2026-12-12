@@ -3,8 +3,10 @@
 // found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:args/command_runner.dart';
+import 'package:path/path.dart' as path;
 
 import '../model.dart';
 
@@ -20,7 +22,7 @@ class RepoCheckCommand extends Command {
     final repo = DevToolsRepo.getInstance();
     print('DevTools repo at ${repo.repoPath}.');
 
-    final checks = <Check>[DevToolsVersionCheck()];
+    final checks = <Check>[DevToolsVersionCheck(), GoldenMatcherCheck()];
 
     print('\nPerforming checks...');
 
@@ -87,5 +89,80 @@ class DevToolsVersionCheck extends Check {
     print('  version $pubspecVersion');
 
     return Future.value();
+  }
+}
+
+/// Verifies that tests use `matchesDevToolsGolden` instead of calling
+/// `matchesGoldenFile` directly.
+///
+/// `matchesDevToolsGolden` only compares goldens on the platform the goldens
+/// were generated on; a direct `matchesGoldenFile` call fails everywhere else.
+class GoldenMatcherCheck extends Check {
+  /// Files that implement `matchesDevToolsGolden` and are allowed to call
+  /// `matchesGoldenFile`, relative to the repo root.
+  static final allowedFiles = {
+    path.join(
+      'packages',
+      'devtools_app',
+      'test',
+      'test_infra',
+      'matchers',
+      '_golden_matcher_io.dart',
+    ),
+    path.join(
+      'packages',
+      'devtools_app',
+      'test',
+      'test_infra',
+      'matchers',
+      '_golden_matcher_web.dart',
+    ),
+  };
+
+  static final _directCall = RegExp(r'\bmatchesGoldenFile\s*\(');
+
+  @override
+  String get name => 'golden matchers';
+
+  @override
+  Future<void> performCheck(DevToolsRepo repo) {
+    final violations = findViolations(repo.repoPath);
+    if (violations.isNotEmpty) {
+      throw 'use matchesDevToolsGolden instead of matchesGoldenFile in:\n'
+          '${violations.map((v) => '    $v').join('\n')}';
+    }
+    return Future.value();
+  }
+
+  /// Returns `path:line` for every direct `matchesGoldenFile` call in a Dart
+  /// file under `packages/` in [repoPath], other than [allowedFiles].
+  List<String> findViolations(String repoPath) {
+    final packagesDir = Directory(path.join(repoPath, 'packages'));
+    if (!packagesDir.existsSync()) return const [];
+
+    final violations = <String>[];
+    final files =
+        packagesDir
+            .listSync(recursive: true, followLinks: false)
+            .whereType<File>()
+            .where((file) => file.path.endsWith('.dart'))
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
+    for (final file in files) {
+      final relativePath = path.relative(file.path, from: repoPath);
+      if (allowedFiles.contains(relativePath) ||
+          path.split(relativePath).any((part) => part.startsWith('.'))) {
+        continue;
+      }
+      final lines = file.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i].trimLeft();
+        if (line.startsWith('//')) continue;
+        if (_directCall.hasMatch(line)) {
+          violations.add('$relativePath:${i + 1}');
+        }
+      }
+    }
+    return violations;
   }
 }
