@@ -156,9 +156,9 @@ class GoldenMatcherCheck extends Check {
       }
       final lines = file.readAsLinesSync();
       for (var i = 0; i < lines.length; i++) {
-        final line = lines[i].trimLeft();
-        if (line.startsWith('//')) continue;
-        if (_directCall.hasMatch(line)) {
+        // Ignore comments, whole-line or trailing.
+        final code = lines[i].split('//').first;
+        if (_directCall.hasMatch(code)) {
           violations.add('$relativePath:${i + 1}');
         }
       }

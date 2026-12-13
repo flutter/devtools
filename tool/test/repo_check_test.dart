@@ -52,7 +52,8 @@ void main() {
       writeFile(
         'packages/devtools_app/test/foo_test.dart',
         '// Never call matchesGoldenFile(key) directly.\n'
-            '/// See [matchesGoldenFile].\n',
+            '/// See [matchesGoldenFile].\n'
+            'final m = matchesDevToolsGolden(key); // not matchesGoldenFile(key)\n',
       );
       expect(GoldenMatcherCheck().findViolations(repo.path), isEmpty);
     });
