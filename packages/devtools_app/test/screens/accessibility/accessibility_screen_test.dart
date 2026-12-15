@@ -50,8 +50,9 @@ void main() {
       );
     }
 
-    /// Registers the service extension of the Screen Reader Debugger switch, as
-    /// the binding of a debug Flutter app does, and sends the first frame.
+    /// Registers the service extension of the Screen Reader Debugger switch and
+    /// sends a frame, which [FakeServiceExtensionManager] waits for before
+    /// reporting any extension.
     Future<void> registerScreenReader() async {
       await extensionManager.fakeAddServiceExtension(
         showSemanticsDebugger.extension,
@@ -244,15 +245,24 @@ void main() {
         await pumpAccessibilityScreen(tester);
         await tester.pumpAndSettle();
 
-        final unavailableMessage = find.textContaining(
-          'Text scale, bold text and high contrast are unavailable',
+        final unavailableMessage = find.textContaining('unavailable');
+        final allUnavailableMessage = find.textContaining(
+          'Text scale, bold text, high contrast and the screen reader debugger '
+          'are unavailable',
         );
+        final screenReaderSwitch = findSwitchFor('Screen Reader Debugger');
+        final screenReaderTop = tester.getTopLeft(screenReaderSwitch).dy;
         Color? textColor(Finder text) => tester.widget<Text>(text).style?.color;
         for (final label in ['Bold Text', 'High Contrast']) {
           expect(tester.widget<Switch>(findSwitchFor(label)).onChanged, isNull);
         }
         expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
         expect(unavailableMessage, findsOneWidget);
+        expect(allUnavailableMessage, findsOneWidget);
+        expect(
+          tester.getTopLeft(unavailableMessage).dy,
+          greaterThan(tester.getBottomLeft(screenReaderSwitch).dy),
+        );
         // The text of the disabled controls is dimmed. Brightness is always
         // enabled.
         final enabledColor = textColor(find.text('Brightness'));
@@ -266,7 +276,8 @@ void main() {
           expect(textColor(text), isNot(enabledColor));
         }
 
-        // The controls are enabled once the app registers the extension.
+        // The controls are enabled once the app registers the extension, and
+        // the Screen Reader Debugger switch stays in place.
         await fakeExtension.register();
         await tester.pumpAndSettle();
         expect(
@@ -274,10 +285,29 @@ void main() {
           isNotNull,
         );
         expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNotNull);
-        expect(unavailableMessage, findsNothing);
+        expect(unavailableMessage, findsOneWidget);
+        expect(
+          find.textContaining('The screen reader debugger is unavailable'),
+          findsOneWidget,
+        );
+        expect(tester.getTopLeft(screenReaderSwitch).dy, screenReaderTop);
         for (final text in textOfDisabledControls) {
           expect(textColor(text), enabledColor);
         }
+
+        // Registering the screen reader debugger hides the notice, and exiting
+        // the main isolate restores the single combined notice without moving
+        // the switch.
+        await registerScreenReader();
+        await tester.pumpAndSettle();
+        expect(unavailableMessage, findsNothing);
+        expect(tester.getTopLeft(screenReaderSwitch).dy, screenReaderTop);
+
+        fakeExtension.exitMainIsolate();
+        await tester.pumpAndSettle();
+        expect(unavailableMessage, findsOneWidget);
+        expect(allUnavailableMessage, findsOneWidget);
+        expect(tester.getTopLeft(screenReaderSwitch).dy, screenReaderTop);
       },
     );
 
@@ -318,22 +348,31 @@ void main() {
 
         final label = find.text('Screen Reader Debugger');
         final screenReaderSwitch = findSwitchFor('Screen Reader Debugger');
-        final unavailableMessage = find.textContaining(
-          'The screen reader debugger is unavailable',
-        );
+        final unavailableMessage = find.textContaining('unavailable');
         Color? textColor(Finder text) => tester.widget<Text>(text).style?.color;
         // Brightness is always enabled.
         final enabledColor = textColor(find.text('Brightness'));
         expect(tester.widget<Switch>(screenReaderSwitch).onChanged, isNull);
         expect(textColor(label), isNot(enabledColor));
         expect(unavailableMessage, findsOneWidget);
+        expect(
+          find.textContaining('screen reader debugger are unavailable'),
+          findsOneWidget,
+        );
 
-        // The switch is enabled once the app registers the extension.
+        // The switch is enabled once the app registers the extension, leaving
+        // only the still-unavailable view metrics overrides in the notice.
         await registerScreenReader();
         await tester.pumpAndSettle();
         expect(tester.widget<Switch>(screenReaderSwitch).onChanged, isNotNull);
         expect(textColor(label), enabledColor);
-        expect(unavailableMessage, findsNothing);
+        expect(unavailableMessage, findsOneWidget);
+        expect(
+          find.textContaining(
+            'Text scale, bold text and high contrast are unavailable',
+          ),
+          findsOneWidget,
+        );
 
         // It shows the debugger that another tool turns on.
         expect(tester.widget<Switch>(screenReaderSwitch).value, isFalse);
@@ -552,9 +591,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final message = find.textContaining(
-          'The screen reader debugger is unavailable',
-        );
+        final message = find.textContaining('unavailable');
         expect(message, findsOneWidget);
         expect(tester.getSize(message).width, lessThan(paneWidth));
         expect(

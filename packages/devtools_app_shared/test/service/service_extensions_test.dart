@@ -44,10 +44,10 @@ void main() {
       );
     });
 
-    test('showSemanticsDebugger is in unsafe before first frame set', () {
+    test('showSemanticsDebugger is not in unsafe before first frame set', () {
       expect(
         isUnsafeBeforeFirstFlutterFrame('ext.flutter.showSemanticsDebugger'),
-        isTrue,
+        isFalse,
       );
     });
 

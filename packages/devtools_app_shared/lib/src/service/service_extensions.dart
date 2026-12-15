@@ -164,7 +164,7 @@ final repaintRainbow = ToggleableServiceExtension<bool>(
 /// outlines and labels what the app reports to assistive technologies such as
 /// screen readers.
 // TODO(victorsanni): use `WidgetsServiceExtensions.showSemanticsDebugger.name`
-// once the Flutter version that DevTools builds with has it.
+// once the minimum Flutter SDK constraint of `devtools_app_shared` includes it.
 final showSemanticsDebugger = ToggleableServiceExtension<bool>(
   extension: '${flutterExtensionPrefix}showSemanticsDebugger',
   enabledValue: true,
@@ -302,7 +302,6 @@ final _unsafeBeforeFirstFrameFlutterExtensions = Set.of(
     togglePlatformMode,
     slowAnimations,
     brightnessMode,
-    showSemanticsDebugger,
   ].map((extension) => extension.extension),
 );
 

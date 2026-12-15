@@ -44,6 +44,9 @@ class AccessibilityOverridesPane extends StatelessWidget {
               _ViewMetricsOverrides(controller: controller),
               const SizedBox(height: defaultSpacing),
               _ScreenReaderOverride(controller: controller),
+              // Below all controls, so that they stay in place when the message
+              // comes and goes during a hot restart.
+              _UnavailableOverridesMessage(controller: controller),
             ],
           ),
         ),
@@ -127,21 +130,15 @@ class _BrightnessOverride extends StatelessWidget {
   }
 }
 
-/// The controls of `ext.flutter.viewMetricsOverride`, which are disabled with
-/// a message while the app has not registered it.
+/// The controls of `ext.flutter.viewMetricsOverride`, which are disabled while
+/// the app has not registered it.
 class _ViewMetricsOverrides extends StatelessWidget {
   const _ViewMetricsOverrides({required this.controller});
 
   final AccessibilityController controller;
 
-  static const _unavailableMessage =
-      'Text scale, bold text and high contrast are unavailable because the '
-      'connected app has not started yet, is a profile build, or uses a '
-      'Flutter version that does not support them.';
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return ValueListenableBuilder<bool>(
       valueListenable: controller.overridesAvailable,
       builder: (context, available, _) {
@@ -163,12 +160,6 @@ class _ViewMetricsOverrides extends StatelessWidget {
               value: controller.highContrast,
               onChanged: available ? controller.setHighContrast : null,
             ),
-            // Below the controls, so that they stay in place when the message
-            // comes and goes during a hot restart.
-            if (!available) ...[
-              const SizedBox(height: defaultSpacing),
-              Text(_unavailableMessage, style: theme.subtleTextStyle),
-            ],
           ],
         );
       },
@@ -176,40 +167,67 @@ class _ViewMetricsOverrides extends StatelessWidget {
   }
 }
 
-/// The switch of `ext.flutter.showSemanticsDebugger`, which is disabled with a
-/// message while the app has not registered it.
+/// The switch of `ext.flutter.showSemanticsDebugger`, which is disabled while
+/// the app has not registered it.
 class _ScreenReaderOverride extends StatelessWidget {
   const _ScreenReaderOverride({required this.controller});
 
   final AccessibilityController controller;
 
-  static const _unavailableMessage =
-      'The screen reader debugger is unavailable because the connected app '
-      'has not started yet, is a profile build, or uses a Flutter version '
-      'that does not support it.';
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return ValueListenableBuilder<bool>(
       valueListenable: controller.screenReaderAvailable,
       builder: (context, available, _) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _SwitchOverride(
-              label: 'Screen Reader Debugger',
-              description: 'Debug and test screen reader layouts.',
-              value: controller.screenReader,
-              onChanged: available ? controller.setScreenReader : null,
-            ),
-            // Below the switch, so that it stays in place when the message
-            // comes and goes during a hot restart.
-            if (!available) ...[
-              const SizedBox(height: defaultSpacing),
-              Text(_unavailableMessage, style: theme.subtleTextStyle),
-            ],
-          ],
+        return _SwitchOverride(
+          label: 'Screen Reader Debugger',
+          description: 'Debug and test screen reader layouts.',
+          value: controller.screenReader,
+          onChanged: available ? controller.setScreenReader : null,
+        );
+      },
+    );
+  }
+}
+
+/// Explains why the currently unavailable controls are disabled.
+class _UnavailableOverridesMessage extends StatelessWidget {
+  const _UnavailableOverridesMessage({required this.controller});
+
+  final AccessibilityController controller;
+
+  static const _reason =
+      'because the connected app has not started yet, is a profile build, or '
+      'uses a Flutter version that does not support';
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: controller.overridesAvailable,
+      builder: (context, overridesAvailable, _) {
+        return ValueListenableBuilder<bool>(
+          valueListenable: controller.screenReaderAvailable,
+          builder: (context, screenReaderAvailable, _) {
+            final message = switch ((
+              overridesAvailable,
+              screenReaderAvailable,
+            )) {
+              (true, true) => null,
+              (false, true) =>
+                'Text scale, bold text and high contrast are unavailable '
+                    '$_reason them.',
+              (true, false) =>
+                'The screen reader debugger is unavailable $_reason it.',
+              (false, false) =>
+                'Text scale, bold text, high contrast and the screen reader '
+                    'debugger are unavailable $_reason them.',
+            };
+            if (message == null) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(top: defaultSpacing),
+              child: Text(message, style: Theme.of(context).subtleTextStyle),
+            );
+          },
         );
       },
     );

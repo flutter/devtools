@@ -140,7 +140,8 @@ class AccessibilityController extends DevToolsScreenController
   ValueListenable<bool>? _hasScreenReaderExtension;
 
   /// [ServiceExtensionManager.getServiceExtensionState] for the semantics
-  /// debugger extension of the current main isolate, or null before [init].
+  /// debugger extension of the current main isolate, or null before [init] or
+  /// while there is no main isolate.
   ValueListenable<ServiceExtensionState>? _screenReaderState;
 
   /// Completes at the next change of the main isolate, or when this controller
@@ -163,15 +164,19 @@ class AccessibilityController extends DevToolsScreenController
       cancelListener(_onScreenReaderChanged);
       // ServiceExtensionManager can report the extensions of a new isolate
       // before it becomes the main isolate, so wait for a main isolate.
-      _hasScreenReaderExtension =
-          serviceManager.isolateManager.mainIsolate.value == null
-          ? null
-          : extensionManager.hasServiceExtension(extension);
-      _screenReaderState = extensionManager.getServiceExtensionState(extension);
-      addAutoDisposeListener(
-        Listenable.merge([_hasScreenReaderExtension, _screenReaderState]),
-        _onScreenReaderChanged,
-      );
+      if (serviceManager.isolateManager.mainIsolate.value == null) {
+        _hasScreenReaderExtension = null;
+        _screenReaderState = null;
+      } else {
+        final hasExtension = _hasScreenReaderExtension = extensionManager
+            .hasServiceExtension(extension);
+        final state = _screenReaderState = extensionManager
+            .getServiceExtensionState(extension);
+        addAutoDisposeListener(
+          Listenable.merge([hasExtension, state]),
+          _onScreenReaderChanged,
+        );
+      }
       _onScreenReaderChanged();
     }
 
@@ -193,11 +198,11 @@ class AccessibilityController extends DevToolsScreenController
   /// technologies, such as screen readers, over the app. It does not make the
   /// app behave as though a screen reader is on.
   ///
-  /// Does nothing while [screenReaderAvailable] is false. The returned future
-  /// completes once the app answers, or once a hot restart interrupts the
-  /// call.
+  /// Does nothing while [screenReaderAvailable] is false or after [dispose].
+  /// The returned future completes once the app answers, or once a hot restart
+  /// interrupts the call.
   Future<void> setScreenReader(bool enabled) async {
-    if (!_screenReaderAvailable.value) return;
+    if (disposed || !_screenReaderAvailable.value) return;
     final nextMainIsolateChange = _nextMainIsolateChange ??= Completer<void>();
     await Future.any<void>([
       serviceConnection.serviceManager.serviceExtensionManager
@@ -314,8 +319,7 @@ class AccessibilityController extends DevToolsScreenController
   /// Whether the connected app can show the semantics debugger.
   ///
   /// That takes the `ext.flutter.showSemanticsDebugger` service extension,
-  /// which debug builds of recent Flutter versions register, and a first
-  /// frame, because the extension rebuilds the app.
+  /// which only debug builds of recent Flutter versions register.
   ValueListenable<bool> get screenReaderAvailable => _screenReaderAvailable;
   final _screenReaderAvailable = ValueNotifier<bool>(false);
 
@@ -503,6 +507,7 @@ class AccessibilityController extends DevToolsScreenController
     _textScale.dispose();
     _boldText.dispose();
     _nextMainIsolateChange?.complete();
+    _nextMainIsolateChange = null;
     _screenReaderAvailable.dispose();
     _screenReader.dispose();
     _highContrast.dispose();
