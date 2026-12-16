@@ -570,16 +570,27 @@ void main() {
     });
 
     group(apiNotifyForVmServiceConnection, () {
+      final dummyDtd = DtdInfo(
+        Uri.parse('ws://dtd/uri'),
+        secret: 'fake_secret',
+      );
+      const proxiedUri =
+          r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler';
+
       Future<Response> sendNotifyRequest({
         required DtdInfo? dtd,
         Map<String, Object?>? queryParameters,
+        String requestHost = 'localhost',
+        bool disableOriginCheck = false,
+        List<Uri> allowedOrigins = const <Uri>[],
+        bool Function(Uri uri)? vmServiceUriCheck,
         // ignore: avoid-redundant-async, returning FutureOr.
       }) async {
         final request = Request(
           'post',
           Uri(
             scheme: 'https',
-            host: 'localhost',
+            host: requestHost,
             path: apiNotifyForVmServiceConnection,
             queryParameters: queryParameters,
           ),
@@ -590,6 +601,9 @@ void main() {
           extensionsManager: ExtensionsManager(),
           deeplinkManager: FakeDeeplinkManager(),
           dtd: dtd,
+          disableOriginCheck: disableOriginCheck,
+          allowedOrigins: allowedOrigins,
+          vmServiceUriCheck: vmServiceUriCheck,
         );
       }
 
@@ -607,7 +621,7 @@ void main() {
 
       test('returns badRequest for invalid VM service argument', () async {
         final response = await sendNotifyRequest(
-          dtd: DtdInfo(Uri.parse('ws://dtd/uri'), secret: 'fake_secret'),
+          dtd: dummyDtd,
           queryParameters: {
             apiParameterValueKey: 'fake_uri',
             apiParameterVmServiceConnected: 'true',
@@ -623,7 +637,7 @@ void main() {
         'returns badRequest for invalid $apiParameterVmServiceConnected argument',
         () async {
           final response = await sendNotifyRequest(
-            dtd: DtdInfo(Uri.parse('ws://dtd/uri'), secret: 'fake_secret'),
+            dtd: dummyDtd,
             queryParameters: {
               apiParameterValueKey: 'ws://127.0.0.1:8181/LEpVqqD7E_Y=/ws',
               apiParameterVmServiceConnected: 'bad_arg',
@@ -634,6 +648,99 @@ void main() {
             await response.readAsString(),
             contains('Cannot parse $apiParameterVmServiceConnected parameter'),
           );
+        },
+      );
+
+      test(
+        'rejects non-loopback vmServiceUri by default and ignores '
+        'disableOriginCheck and allowedOrigins for outbound targets',
+        () async {
+          for (final nonLoopbackUri in const [
+            'ws://evil.host:8181/ws',
+            'http://169.254.169.254/latest/meta-data',
+            'http://192.168.1.42:8181/token=/',
+            proxiedUri,
+          ]) {
+            final response = await sendNotifyRequest(
+              dtd: dummyDtd,
+              queryParameters: {
+                apiParameterValueKey: nonLoopbackUri,
+                apiParameterVmServiceConnected: 'true',
+              },
+            );
+            expect(
+              response.statusCode,
+              HttpStatus.badRequest,
+              reason: 'Expected $nonLoopbackUri to be rejected by default',
+            );
+          }
+
+          final disableOriginCheckResponse = await sendNotifyRequest(
+            dtd: dummyDtd,
+            requestHost: 'a1234.proxy.example.com',
+            disableOriginCheck: true,
+            queryParameters: {
+              apiParameterValueKey: proxiedUri,
+              apiParameterVmServiceConnected: 'false',
+            },
+          );
+          expect(disableOriginCheckResponse.statusCode, HttpStatus.badRequest);
+
+          final allowedOriginsResponse = await sendNotifyRequest(
+            dtd: dummyDtd,
+            requestHost: 'b2607.proxy.example.com',
+            allowedOrigins: [Uri.parse('https://b2607.proxy.example.com')],
+            queryParameters: {
+              apiParameterValueKey: proxiedUri,
+              apiParameterVmServiceConnected: 'false',
+            },
+          );
+          expect(allowedOriginsResponse.statusCode, HttpStatus.badRequest);
+        },
+      );
+
+      test(
+        'enforces vmServiceUriCheck and incoming Host validation independently',
+        () async {
+          final allowedOrigins = [Uri.parse('https://a1234.proxy.example.com')];
+          bool allowSecureProxy(Uri uri) =>
+              uri.isScheme('sses') && uri.host.endsWith('.proxy.example.com');
+
+          for (final rejectedUri in const [
+            'ws://evil.host:8181/ws',
+            'http://b2607.proxy.example.com/app',
+            'file:///etc/passwd',
+            'ftp://b2607.proxy.example.com/app',
+            'javascript:alert(1)',
+          ]) {
+            final response = await sendNotifyRequest(
+              dtd: dummyDtd,
+              requestHost: 'a1234.proxy.example.com',
+              allowedOrigins: allowedOrigins,
+              vmServiceUriCheck: allowSecureProxy,
+              queryParameters: {
+                apiParameterValueKey: rejectedUri,
+                apiParameterVmServiceConnected: 'false',
+              },
+            );
+            expect(
+              response.statusCode,
+              HttpStatus.badRequest,
+              reason: 'Expected $rejectedUri to be rejected',
+            );
+          }
+
+          final disallowedHostResponse = await sendNotifyRequest(
+            dtd: dummyDtd,
+            requestHost: 'b2607.proxy.example.com',
+            allowedOrigins: allowedOrigins,
+            vmServiceUriCheck: allowSecureProxy,
+            queryParameters: {
+              apiParameterValueKey: proxiedUri,
+              apiParameterVmServiceConnected: 'false',
+            },
+          );
+          expect(disallowedHostResponse.statusCode, HttpStatus.forbidden);
         },
       );
     });
@@ -887,237 +994,52 @@ void main() {
       });
 
       group(apiNotifyForVmServiceConnection, () {
-        late Directory tempPkgDir;
-
-        setUp(() {
-          tempPkgDir = Directory.systemTemp.createTempSync(
-            'notify_vm_service_test_',
-          );
-          File(p.join(tempPkgDir.path, 'pubspec.yaml')).createSync();
-        });
-
-        tearDown(() {
-          server.VmServiceHandler.clearPackageRootsForTesting();
-          if (tempPkgDir.existsSync()) {
-            tempPkgDir.deleteSync(recursive: true);
-          }
-        });
-
-        Future<Response> sendNotifyRequest({
-          required String vmServiceUri,
-          bool connected = true,
-          String requestHost = 'localhost',
-          bool disableOriginCheck = false,
-          List<Uri> allowedOrigins = const <Uri>[],
-          bool Function(String host)? isAllowedVmServiceHost,
-        }) async {
-          final request = Request(
-            'POST',
-            Uri(
-              scheme: 'https',
-              host: requestHost,
-              path: apiNotifyForVmServiceConnection,
-              queryParameters: {
-                apiParameterValueKey: vmServiceUri,
-                apiParameterVmServiceConnected: connected.toString(),
-              },
-            ),
-            headers: const {devToolsRequestHeader: '1'},
-          );
-          return await server.ServerApi.handle(
-            request,
-            extensionsManager: ExtensionsManager(),
-            deeplinkManager: FakeDeeplinkManager(),
-            dtd: dtd!.info,
-            disableOriginCheck: disableOriginCheck,
-            allowedOrigins: allowedOrigins,
-            isAllowedVmServiceHost: isAllowedVmServiceHost,
-          );
-        }
+        tearDown(server.VmServiceHandler.clearPackageRootsForTesting);
 
         test(
-          'rejects non-loopback vmServiceUri by default to prevent SSRF',
-          () async {
-            for (final nonLoopbackUri in const [
-              'ws://evil.host:8181/ws',
-              'http://169.254.169.254/latest/meta-data',
-              'http://192.168.1.42:8181/token=/',
-              r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler',
-            ]) {
-              final response = await sendNotifyRequest(
-                vmServiceUri: nonLoopbackUri,
-              );
-              expect(
-                response.statusCode,
-                HttpStatus.badRequest,
-                reason: 'Expected $nonLoopbackUri to be rejected by default',
-              );
-            }
-
-            final currentRoots =
-                (await testDtdConnection!.getIDEWorkspaceRoots())
-                    .ideWorkspaceRoots;
-            expect(currentRoots, isEmpty);
-          },
-        );
-
-        test(
-          'allows non-loopback vmServiceUri when host is in allowedOrigins',
+          'allows non-loopback vmServiceUri when permitted by vmServiceUriCheck',
           () async {
             const proxiedUri =
                 r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler';
-            final resolvedRoot = Uri.file(
-              p.normalize(tempPkgDir.resolveSymbolicLinksSync()),
-            );
+            final syntheticRoot = Uri.parse('file:///Users/me/package_root_1');
             server.VmServiceHandler.setPackageRootForVmServiceForTesting(
               proxiedUri,
-              resolvedRoot,
+              syntheticRoot,
             );
             await testDtdConnection!.setIDEWorkspaceRoots(dtd!.info!.secret!, [
-              resolvedRoot,
+              syntheticRoot,
             ]);
 
-            final allowedResponse = await sendNotifyRequest(
-              vmServiceUri: proxiedUri,
-              connected: false,
-              requestHost: 'b2607.proxy.example.com',
-              allowedOrigins: [Uri.parse('https://b2607.proxy.example.com')],
+            final request = Request(
+              'POST',
+              Uri(
+                scheme: 'https',
+                host: 'a1234.proxy.example.com',
+                path: apiNotifyForVmServiceConnection,
+                queryParameters: {
+                  apiParameterValueKey: proxiedUri,
+                  apiParameterVmServiceConnected: 'false',
+                },
+              ),
+              headers: const {devToolsRequestHeader: '1'},
             );
-            expect(allowedResponse.statusCode, HttpStatus.ok);
+            final response = await server.ServerApi.handle(
+              request,
+              extensionsManager: ExtensionsManager(),
+              deeplinkManager: FakeDeeplinkManager(),
+              dtd: dtd!.info,
+              allowedOrigins: [Uri.parse('https://a1234.proxy.example.com')],
+              vmServiceUriCheck: (uri) =>
+                  uri.isScheme('sses') &&
+                  uri.host.endsWith('.proxy.example.com'),
+            );
+            expect(response.statusCode, HttpStatus.ok);
             final rootsAfterDisconnect =
                 (await testDtdConnection!.getIDEWorkspaceRoots())
                     .ideWorkspaceRoots;
             expect(rootsAfterDisconnect, isEmpty);
-
-            final otherHostResponse = await sendNotifyRequest(
-              vmServiceUri: 'ws://evil.host:8181/ws',
-              connected: false,
-              requestHost: 'b2607.proxy.example.com',
-              allowedOrigins: [Uri.parse('https://b2607.proxy.example.com')],
-            );
-            expect(otherHostResponse.statusCode, HttpStatus.badRequest);
           },
         );
-
-        test('allows non-loopback vmServiceUri when disableOriginCheck is true '
-            'while still rejecting disallowed schemes', () async {
-          const proxiedUri =
-              r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler';
-          final resolvedRoot = Uri.file(
-            p.normalize(tempPkgDir.resolveSymbolicLinksSync()),
-          );
-          server.VmServiceHandler.setPackageRootForVmServiceForTesting(
-            proxiedUri,
-            resolvedRoot,
-          );
-          await testDtdConnection!.setIDEWorkspaceRoots(dtd!.info!.secret!, [
-            resolvedRoot,
-          ]);
-
-          final allowedResponse = await sendNotifyRequest(
-            vmServiceUri: proxiedUri,
-            connected: false,
-            requestHost: 'a1234.proxy.example.com',
-            disableOriginCheck: true,
-          );
-          expect(allowedResponse.statusCode, HttpStatus.ok);
-          final rootsAfterDisconnect =
-              (await testDtdConnection!.getIDEWorkspaceRoots())
-                  .ideWorkspaceRoots;
-          expect(rootsAfterDisconnect, isEmpty);
-
-          for (final disallowedSchemeUri in const [
-            'file:///etc/passwd',
-            'javascript:alert(1)',
-            'ftp://127.0.0.1:8181/',
-          ]) {
-            final response = await sendNotifyRequest(
-              vmServiceUri: disallowedSchemeUri,
-              connected: false,
-              requestHost: 'a1234.proxy.example.com',
-              disableOriginCheck: true,
-            );
-            expect(
-              response.statusCode,
-              HttpStatus.badRequest,
-              reason:
-                  'Expected $disallowedSchemeUri to be rejected even when '
-                  'disableOriginCheck is true',
-            );
-          }
-        });
-
-        test('allows non-loopback vmServiceUri when permitted by '
-            'isAllowedVmServiceHost while rejecting non-matching hosts and '
-            'disallowed schemes', () async {
-          const proxiedUri =
-              r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler';
-          final allowedOrigins = [Uri.parse('https://a1234.proxy.example.com')];
-          bool allowProxySubdomain(String host) =>
-              host.endsWith('.proxy.example.com');
-
-          final rejectedWithoutPredicate = await sendNotifyRequest(
-            vmServiceUri: proxiedUri,
-            connected: false,
-            requestHost: 'a1234.proxy.example.com',
-            allowedOrigins: allowedOrigins,
-          );
-          expect(rejectedWithoutPredicate.statusCode, HttpStatus.badRequest);
-
-          final resolvedRoot = Uri.file(
-            p.normalize(tempPkgDir.resolveSymbolicLinksSync()),
-          );
-          server.VmServiceHandler.setPackageRootForVmServiceForTesting(
-            proxiedUri,
-            resolvedRoot,
-          );
-          await testDtdConnection!.setIDEWorkspaceRoots(dtd!.info!.secret!, [
-            resolvedRoot,
-          ]);
-
-          final allowedResponse = await sendNotifyRequest(
-            vmServiceUri: proxiedUri,
-            connected: false,
-            requestHost: 'a1234.proxy.example.com',
-            allowedOrigins: allowedOrigins,
-            isAllowedVmServiceHost: allowProxySubdomain,
-          );
-          expect(allowedResponse.statusCode, HttpStatus.ok);
-          final rootsAfterDisconnect =
-              (await testDtdConnection!.getIDEWorkspaceRoots())
-                  .ideWorkspaceRoots;
-          expect(rootsAfterDisconnect, isEmpty);
-
-          final nonMatchingHostResponse = await sendNotifyRequest(
-            vmServiceUri: 'ws://evil.host:8181/ws',
-            connected: false,
-            requestHost: 'a1234.proxy.example.com',
-            allowedOrigins: allowedOrigins,
-            isAllowedVmServiceHost: allowProxySubdomain,
-          );
-          expect(nonMatchingHostResponse.statusCode, HttpStatus.badRequest);
-
-          for (final disallowedSchemeUri in const [
-            'file:///etc/passwd',
-            'ftp://b2607.proxy.example.com/app',
-            'javascript:alert(1)',
-          ]) {
-            final response = await sendNotifyRequest(
-              vmServiceUri: disallowedSchemeUri,
-              connected: false,
-              requestHost: 'a1234.proxy.example.com',
-              allowedOrigins: allowedOrigins,
-              isAllowedVmServiceHost: allowProxySubdomain,
-            );
-            expect(
-              response.statusCode,
-              HttpStatus.badRequest,
-              reason:
-                  'Expected $disallowedSchemeUri to be rejected even with '
-                  'isAllowedVmServiceHost',
-            );
-          }
-        });
       });
 
       group('detectRootPackageForVmService', () {

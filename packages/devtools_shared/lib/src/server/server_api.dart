@@ -215,25 +215,24 @@ class ServerApi {
   ///
   /// To override an API call, pass in a subclass of [ServerApi].
   ///
-  /// Set [disableOriginCheck] to `true` to bypass `Host`, `Origin`, and
-  /// `Sec-Fetch-Site` validation while still enforcing HTTP method and
-  /// [devToolsRequestHeader] checks. When `true`, outbound server connections
-  /// to non-loopback VM service hosts are also permitted (scheme validation
-  /// still applies).
+  /// Set [disableOriginCheck] to `true` to bypass incoming `Host`, `Origin`,
+  /// and `Sec-Fetch-Site` validation while still enforcing HTTP method and
+  /// [devToolsRequestHeader] checks. This does not affect outbound VM service
+  /// URI validation.
   ///
-  /// Pass [allowedOrigins] to permit requests from specific non-loopback
-  /// origins (and their corresponding `Host` headers) in addition to loopback
-  /// hosts and origins. Hosts listed in [allowedOrigins] are also permitted as
-  /// outbound VM service targets in handlers that connect to a VM service
-  /// (such as [apiNotifyForVmServiceConnection] and
-  /// [ExtensionsApi.apiServeAvailableExtensions]).
+  /// Pass [allowedOrigins] to permit incoming requests from specific
+  /// non-loopback origins (and their corresponding `Host` headers) in addition
+  /// to loopback hosts and origins. This does not permit outbound VM service
+  /// connections to those hosts.
   ///
-  /// Pass [isAllowedVmServiceHost] to permit additional outbound VM service
-  /// hosts (for example, reverse-proxy subdomains that differ from the DevTools
-  /// server's own `Host`) without disabling incoming `Host`/`Origin` request
-  /// validation. This predicate is combined additively with loopback hosts,
-  /// [allowedOrigins], and [disableOriginCheck]; URI scheme validation always
-  /// applies.
+  /// Pass [vmServiceUriCheck] to permit additional outbound VM service targets
+  /// in handlers that connect to a VM service (such as
+  /// [apiNotifyForVmServiceConnection] and
+  /// [ExtensionsApi.apiServeAvailableExtensions])—for example, reverse-proxy
+  /// subdomains that differ from the DevTools server's own `Host`—without
+  /// weakening incoming `Host`/`Origin` validation. Loopback VM service URIs
+  /// are always permitted, and scheme, `userInfo`, and non-empty-host
+  /// validation always apply.
   static FutureOr<shelf.Response> handle(
     shelf.Request request, {
     required ExtensionsManager extensionsManager,
@@ -242,7 +241,7 @@ class ServerApi {
     DtdInfo? dtd,
     bool disableOriginCheck = false,
     List<Uri> allowedOrigins = const <Uri>[],
-    bool Function(String host)? isAllowedVmServiceHost,
+    bool Function(Uri uri)? vmServiceUriCheck,
   }) {
     api ??= ServerApi();
     final validationErrorResponse = _validateRequest(
@@ -269,20 +268,18 @@ class ServerApi {
       );
     }
     final queryParams = request.requestedUri.queryParameters;
-    // Enforce host-access policy for outbound server-to-VM-service connections
-    // (package root detection and DTD registration) to prevent SSRF, since
-    // `normalizeVmServiceUri` allows non-loopback hosts for client workflows.
-    bool effectiveIsAllowedVmServiceHost(String host) =>
-        disableOriginCheck ||
-        _isAllowedHost(host, allowedOrigins) ||
-        (isAllowedVmServiceHost?.call(host) ?? false);
+    // Gate outbound server-to-VM-service connections (package root detection
+    // and DTD registration) strictly on loopback URIs plus any explicit
+    // [vmServiceUriCheck] predicate, independent of incoming origin checks.
+    bool effectiveVmServiceUriCheck(Uri uri) =>
+        isLoopbackUri(uri) || (vmServiceUriCheck?.call(uri) ?? false);
     switch (request.url.path) {
       case apiNotifyForVmServiceConnection:
         return VmServiceHandler.handleNotifyForVmServiceConnection(
           api,
           queryParams,
           dtd,
-          isAllowedVmServiceHost: effectiveIsAllowedVmServiceHost,
+          vmServiceUriCheck: effectiveVmServiceUriCheck,
         );
 
       // ----- Flutter Tool GA store. -----
@@ -355,7 +352,7 @@ class ServerApi {
           queryParams,
           extensionsManager,
           dtd,
-          isAllowedVmServiceHost: effectiveIsAllowedVmServiceHost,
+          vmServiceUriCheck: effectiveVmServiceUriCheck,
         );
 
       case ExtensionsApi.apiExtensionEnabledState:

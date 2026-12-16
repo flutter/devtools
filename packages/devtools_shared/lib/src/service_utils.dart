@@ -72,6 +72,9 @@ bool isLoopbackHost(String host) {
   }
 }
 
+/// Returns whether [uri] targets a loopback host (see [isLoopbackHost]).
+bool isLoopbackUri(Uri uri) => isLoopbackHost(uri.host);
+
 /// Returns a normalized VM service URI, or `null` if [value] is invalid.
 ///
 /// Removes leading/trailing whitespace, strips DevTools server `?uri=`
@@ -81,18 +84,18 @@ bool isLoopbackHost(String host) {
 /// this method returns the URI `http://127.0.0.1:60667/72K34Xmq0X0=/`.
 ///
 /// Always validates that the parsed [Uri] is [Uri.isAbsolute], has a non-empty
-/// [Uri.host], and uses an allowed VM service scheme (`http`, `https`, `ws`,
-/// `wss`, `sse`, `sses`).
+/// [Uri.host], has no [Uri.userInfo], and uses an allowed VM service scheme
+/// (`http`, `https`, `ws`, `wss`, `sse`, `sses`).
 ///
-/// Host-access policy is intentionally decoupled from URI normalization so that
-/// browser clients and tooling can connect to reverse-proxied (e.g. cloud or
-/// proxy subdomains) and remote (e.g. Docker, LAN) VM services. Callers that
-/// initiate outbound server-side connections to the returned URI (such as
-/// `ServerApi` handlers) should pass an [isAllowedHost] predicate (for example,
-/// [isLoopbackHost]) to prevent server-side request forgery (SSRF).
+/// By default, [uriCheck] enforces [isLoopbackUri] (fail-closed) to protect
+/// callers against server-side request forgery (SSRF) and untrusted targets.
+/// Callers that intentionally support non-loopback VM services (such as
+/// reverse-proxied or remote debugging workflows) can pass a custom [uriCheck]
+/// predicate to allow specific hosts, ports, or schemes (or `(_) => true` for
+/// browser clients).
 Uri? normalizeVmServiceUri(
   String value, {
-  bool Function(String host)? isAllowedHost,
+  bool Function(Uri uri) uriCheck = isLoopbackUri,
 }) {
   value = value.trim();
 
@@ -115,13 +118,16 @@ Uri? normalizeVmServiceUri(
     }
   }
   final uri = Uri.tryParse(value.trim())?.removeFragment();
-  if (uri == null || !uri.isAbsolute || uri.host.isEmpty) {
+  if (uri == null ||
+      !uri.isAbsolute ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty) {
     return null;
   }
   if (!_allowedVmServiceSchemes.contains(uri.scheme)) {
     return null;
   }
-  if (isAllowedHost != null && !isAllowedHost(uri.host)) {
+  if (!uriCheck(uri)) {
     return null;
   }
   if (uri.path.endsWith('/')) return uri;

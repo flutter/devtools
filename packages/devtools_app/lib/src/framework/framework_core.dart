@@ -136,7 +136,7 @@ extension FrameworkCore on Never {
 
     final uri =
         parseMessagePortUri(serviceUriAsString) ??
-        normalizeVmServiceUri(serviceUriAsString);
+        normalizeVmServiceUri(serviceUriAsString, uriCheck: (_) => true);
     if (uri != null) {
       vmServiceInitializationInProgress = true;
       _lastServiceUriAsString = serviceUriAsString;

@@ -11,7 +11,7 @@ extension _ExtensionsApiHandler on Never {
     Map<String, String> queryParams,
     ExtensionsManager extensionsManager,
     DtdInfo? dtd, {
-    bool Function(String host) isAllowedVmServiceHost = isLoopbackHost,
+    bool Function(Uri uri) vmServiceUriCheck = isLoopbackUri,
   }) async {
     final missingRequiredParams = ServerApi._checkRequiredParameters(
       const [ExtensionsApi.vmServiceUriPropertyName],
@@ -27,12 +27,12 @@ extension _ExtensionsApiHandler on Never {
         queryParams[ExtensionsApi.vmServiceUriPropertyName];
     String? rootFileUriString;
     if (vmServiceUriString != null && vmServiceUriString.isNotEmpty) {
-      // Enforce the server's host-access policy before opening an outbound
-      // VM service connection to resolve the connected app's package root,
-      // preventing SSRF and untrusted package-root discovery.
+      // Enforce the server's URI policy before opening an outbound VM service
+      // connection to resolve the connected app's package root, preventing
+      // SSRF and untrusted package-root discovery.
       final vmServiceUri = normalizeVmServiceUri(
         vmServiceUriString,
-        isAllowedHost: isAllowedVmServiceHost,
+        uriCheck: vmServiceUriCheck,
       );
       if (vmServiceUri == null) {
         return api.badRequest(

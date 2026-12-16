@@ -42,7 +42,10 @@ extension VmServiceHandler on Never {
     String vmServiceUriAsString,
     Uri rootPackageUri,
   ) {
-    final normalizedUri = normalizeVmServiceUri(vmServiceUriAsString);
+    final normalizedUri = normalizeVmServiceUri(
+      vmServiceUriAsString,
+      uriCheck: (_) => true,
+    );
     if (normalizedUri == null) {
       throw ArgumentError.value(
         vmServiceUriAsString,
@@ -193,9 +196,9 @@ extension VmServiceHandler on Never {
   /// [detectRootPackageForVmService], and updates DTD's IDE workspace roots via
   /// [updateDtdWorkspaceRoots].
   ///
-  /// [isAllowedVmServiceHost] controls which VM service hosts the server is
+  /// [vmServiceUriCheck] controls which VM service URIs the server is
   /// permitted to register with DTD and connect to when resolving package
-  /// roots, defaulting to [isLoopbackHost] to prevent SSRF.
+  /// roots, defaulting to [isLoopbackUri] to prevent SSRF.
   ///
   /// Returns a [ServerApi.success] no-op response via [api] if [dtd] is
   /// unavailable or has no secret, [ServerApi.badRequest] if required
@@ -205,7 +208,7 @@ extension VmServiceHandler on Never {
     ServerApi api,
     Map<String, String> queryParams,
     DtdInfo? dtd, {
-    bool Function(String host) isAllowedVmServiceHost = isLoopbackHost,
+    bool Function(Uri uri) vmServiceUriCheck = isLoopbackUri,
   }) async {
     final missingRequiredParams = ServerApi._checkRequiredParameters(
       const [apiParameterValueKey, apiParameterVmServiceConnected],
@@ -236,11 +239,11 @@ extension VmServiceHandler on Never {
     }
 
     final vmServiceUriAsString = queryParams[apiParameterValueKey]!;
-    // Enforce the server's host-access policy before registering the URI with
-    // DTD or opening an outbound VM service connection to detect package roots.
+    // Enforce the server's URI policy before registering the URI with DTD or
+    // opening an outbound VM service connection to detect package roots.
     final vmServiceUri = normalizeVmServiceUri(
       vmServiceUriAsString,
-      isAllowedHost: isAllowedVmServiceHost,
+      uriCheck: vmServiceUriCheck,
     );
     if (vmServiceUri == null) {
       return api.badRequest(

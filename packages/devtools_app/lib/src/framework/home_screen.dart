@@ -276,7 +276,7 @@ class _ConnectInputState extends State<ConnectInput> with BlockingActionMixin {
       final shortUri = connectedUri.replace(path: '');
       notificationService.push('Successfully connected to $shortUri.');
     } else if (parseMessagePortUri(uri) == null &&
-        normalizeVmServiceUri(uri) == null) {
+        normalizeVmServiceUri(uri, uriCheck: (_) => true) == null) {
       notificationService.push(
         'Failed to connect to the VM Service at "${connectDialogController.text}".\n'
         'The link was not valid.',
