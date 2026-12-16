@@ -71,6 +71,7 @@ void main() {
     String requestHost = 'localhost',
     bool disableOriginCheck = false,
     List<Uri> allowedOrigins = const <Uri>[],
+    bool Function(String host)? isAllowedVmServiceHost,
   }) async {
     final request = Request(
       'post',
@@ -93,6 +94,7 @@ void main() {
       dtd: dtd!.info,
       disableOriginCheck: disableOriginCheck,
       allowedOrigins: allowedOrigins,
+      isAllowedVmServiceHost: isAllowedVmServiceHost,
     );
   }
 
@@ -317,6 +319,79 @@ void main() {
         }
       },
     );
+
+    test('allows non-loopback vmServiceUri when permitted by '
+        'isAllowedVmServiceHost while rejecting non-matching hosts and '
+        'disallowed schemes', () async {
+      await initializeTestDirectory();
+      const proxiedVmServiceUri =
+          r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler';
+      final allowedOrigins = [Uri.parse('https://a1234.proxy.example.com')];
+      bool allowProxySubdomain(String host) =>
+          host.endsWith('.proxy.example.com');
+
+      VmServiceHandler.setPackageRootForVmServiceForTesting(
+        proxiedVmServiceUri,
+        Uri.parse(extensionTestManager.runtimeAppRoot),
+      );
+
+      final rejectedWithoutPredicateManager = ExtensionsManager();
+      final rejectedWithoutPredicateResponse = await serveExtensions(
+        rejectedWithoutPredicateManager,
+        vmServiceUriOverride: proxiedVmServiceUri,
+        requestHost: 'a1234.proxy.example.com',
+        allowedOrigins: allowedOrigins,
+      );
+      expect(
+        rejectedWithoutPredicateResponse.statusCode,
+        HttpStatus.badRequest,
+      );
+      expect(rejectedWithoutPredicateManager.devtoolsExtensions, isEmpty);
+
+      final allowedResponse = await serveExtensions(
+        extensionsManager,
+        vmServiceUriOverride: proxiedVmServiceUri,
+        requestHost: 'a1234.proxy.example.com',
+        allowedOrigins: allowedOrigins,
+        isAllowedVmServiceHost: allowProxySubdomain,
+      );
+      expect(allowedResponse.statusCode, HttpStatus.ok);
+      _verifyAllExtensions(extensionsManager);
+
+      final nonMatchingHostManager = ExtensionsManager();
+      final nonMatchingHostResponse = await serveExtensions(
+        nonMatchingHostManager,
+        vmServiceUriOverride: 'ws://evil.host:8181/ws',
+        requestHost: 'a1234.proxy.example.com',
+        allowedOrigins: allowedOrigins,
+        isAllowedVmServiceHost: allowProxySubdomain,
+      );
+      expect(nonMatchingHostResponse.statusCode, HttpStatus.badRequest);
+      expect(nonMatchingHostManager.devtoolsExtensions, isEmpty);
+
+      for (final disallowedSchemeUri in const [
+        'file:///Users/me/app',
+        'ftp://b2607.proxy.example.com/app',
+        'javascript:alert(1)',
+      ]) {
+        final rejectedManager = ExtensionsManager();
+        final response = await serveExtensions(
+          rejectedManager,
+          vmServiceUriOverride: disallowedSchemeUri,
+          requestHost: 'a1234.proxy.example.com',
+          allowedOrigins: allowedOrigins,
+          isAllowedVmServiceHost: allowProxySubdomain,
+        );
+        expect(
+          response.statusCode,
+          HttpStatus.badRequest,
+          reason:
+              'Expected $disallowedSchemeUri to be rejected even with '
+              'isAllowedVmServiceHost',
+        );
+        expect(rejectedManager.devtoolsExtensions, isEmpty);
+      }
+    });
 
     test('rejects extension config.yaml with absolute buildLocation', () async {
       await initializeTestDirectory();

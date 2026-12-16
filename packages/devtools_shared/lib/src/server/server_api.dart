@@ -227,6 +227,13 @@ class ServerApi {
   /// outbound VM service targets in handlers that connect to a VM service
   /// (such as [apiNotifyForVmServiceConnection] and
   /// [ExtensionsApi.apiServeAvailableExtensions]).
+  ///
+  /// Pass [isAllowedVmServiceHost] to permit additional outbound VM service
+  /// hosts (for example, reverse-proxy subdomains that differ from the DevTools
+  /// server's own `Host`) without disabling incoming `Host`/`Origin` request
+  /// validation. This predicate is combined additively with loopback hosts,
+  /// [allowedOrigins], and [disableOriginCheck]; URI scheme validation always
+  /// applies.
   static FutureOr<shelf.Response> handle(
     shelf.Request request, {
     required ExtensionsManager extensionsManager,
@@ -235,6 +242,7 @@ class ServerApi {
     DtdInfo? dtd,
     bool disableOriginCheck = false,
     List<Uri> allowedOrigins = const <Uri>[],
+    bool Function(String host)? isAllowedVmServiceHost,
   }) {
     api ??= ServerApi();
     final validationErrorResponse = _validateRequest(
@@ -264,15 +272,17 @@ class ServerApi {
     // Enforce host-access policy for outbound server-to-VM-service connections
     // (package root detection and DTD registration) to prevent SSRF, since
     // `normalizeVmServiceUri` allows non-loopback hosts for client workflows.
-    bool isAllowedVmServiceHost(String host) =>
-        disableOriginCheck || _isAllowedHost(host, allowedOrigins);
+    bool effectiveIsAllowedVmServiceHost(String host) =>
+        disableOriginCheck ||
+        _isAllowedHost(host, allowedOrigins) ||
+        (isAllowedVmServiceHost?.call(host) ?? false);
     switch (request.url.path) {
       case apiNotifyForVmServiceConnection:
         return VmServiceHandler.handleNotifyForVmServiceConnection(
           api,
           queryParams,
           dtd,
-          isAllowedVmServiceHost: isAllowedVmServiceHost,
+          isAllowedVmServiceHost: effectiveIsAllowedVmServiceHost,
         );
 
       // ----- Flutter Tool GA store. -----
@@ -345,7 +355,7 @@ class ServerApi {
           queryParams,
           extensionsManager,
           dtd,
-          isAllowedVmServiceHost: isAllowedVmServiceHost,
+          isAllowedVmServiceHost: effectiveIsAllowedVmServiceHost,
         );
 
       case ExtensionsApi.apiExtensionEnabledState:

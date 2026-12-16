@@ -8,8 +8,9 @@ found in the LICENSE file or at https://developers.google.com/open-source/licens
 * Decouple host-access policy from `normalizeVmServiceUri` by allowing
   non-loopback hosts with an optional `isAllowedHost` predicate (while still
   requiring an allowed VM service scheme and non-empty host), and enforce
-  server-side VM service host restrictions at the `ServerApi` boundary using
-  `disableOriginCheck` and `allowedOrigins`.
+  server-side VM service host restrictions at the `ServerApi.handle` boundary
+  using `disableOriginCheck`, `allowedOrigins`, and an optional
+  `isAllowedVmServiceHost` predicate.
 
 # 15.0.0
 

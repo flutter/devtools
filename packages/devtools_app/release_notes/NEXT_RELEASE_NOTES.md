@@ -17,7 +17,8 @@ To learn more about DevTools, check out the
 
 * Consolidated loopback host checking and improved web safety across shared utilities.
   [#10112](https://github.com/flutter/devtools/pull/10112)
-- Restored support for connecting to non-loopback (proxied and remote) VM service URIs while keeping scheme validation and server-side SSRF protections. [TODO](https://github.com/flutter/devtools/pull/TODO)
+* Restored support for connecting to non-loopback (proxied and remote) VM service URIs while keeping scheme validation and server-side SSRF protections.
+  [#10126](https://github.com/flutter/devtools/pull/10126)
 
 ## Inspector updates
 
