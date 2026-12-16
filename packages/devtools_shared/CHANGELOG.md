@@ -10,7 +10,9 @@ found in the LICENSE file or at https://developers.google.com/open-source/licens
   `userInfo` or empty hosts.
 * Add an optional `vmServiceUriCheck` predicate to `ServerApi.handle` to permit
   additional outbound VM service targets alongside loopback URIs without
-  weakening incoming `Host`/`Origin` validation.
+  weakening incoming `Host`/`Origin` validation, and record a warning instead of
+  returning `400 Bad Request` in `api/serveAvailableExtensions` when a valid VM
+  service URI is disallowed so static extensions can still be served.
 
 # 15.0.0
 

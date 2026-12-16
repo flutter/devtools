@@ -11,7 +11,7 @@ extension _ExtensionsApiHandler on Never {
     Map<String, String> queryParams,
     ExtensionsManager extensionsManager,
     DtdInfo? dtd, {
-    bool Function(Uri uri) vmServiceUriCheck = isLoopbackUri,
+    required bool Function(Uri uri) vmServiceUriCheck,
   }) async {
     final missingRequiredParams = ServerApi._checkRequiredParameters(
       const [ExtensionsApi.vmServiceUriPropertyName],
@@ -27,12 +27,9 @@ extension _ExtensionsApiHandler on Never {
         queryParams[ExtensionsApi.vmServiceUriPropertyName];
     String? rootFileUriString;
     if (vmServiceUriString != null && vmServiceUriString.isNotEmpty) {
-      // Enforce the server's URI policy before opening an outbound VM service
-      // connection to resolve the connected app's package root, preventing
-      // SSRF and untrusted package-root discovery.
       final vmServiceUri = normalizeVmServiceUri(
         vmServiceUriString,
-        uriCheck: vmServiceUriCheck,
+        uriCheck: (_) => true,
       );
       if (vmServiceUri == null) {
         return api.badRequest(
@@ -40,33 +37,47 @@ extension _ExtensionsApiHandler on Never {
         );
       }
 
-      DartToolingDaemon? dartToolingDaemon;
-      try {
-        final dtdUri = dtd?.localUri;
-        if (dtdUri != null) {
-          dartToolingDaemon = await DartToolingDaemon.connect(dtdUri);
-        }
-        final detectRootResponse =
-            await VmServiceHandler.detectRootPackageForVmService(
-              vmServiceUriAsString: vmServiceUriString,
-              vmServiceUri: vmServiceUri,
-              connected: true,
-              dtd: dartToolingDaemon,
-              cacheResult: false,
+      // Enforce the server's URI policy before opening an outbound VM service
+      // connection to resolve the connected app's package root, preventing
+      // SSRF and untrusted package-root discovery. When a valid VM service URI
+      // is disallowed (e.g. a remote or reverse-proxied session without a
+      // custom `vmServiceUriCheck`), record a warning and skip runtime root
+      // detection so static extensions from DTD workspace roots can still be
+      // served.
+      if (!vmServiceUriCheck(vmServiceUri)) {
+        warnings.add(
+          'Skipping runtime extension detection for disallowed VM service '
+          'URI ($vmServiceUriString).',
+        );
+      } else {
+        DartToolingDaemon? dartToolingDaemon;
+        try {
+          final dtdUri = dtd?.localUri;
+          if (dtdUri != null) {
+            dartToolingDaemon = await DartToolingDaemon.connect(dtdUri);
+          }
+          final detectRootResponse =
+              await VmServiceHandler.detectRootPackageForVmService(
+                vmServiceUriAsString: vmServiceUriString,
+                vmServiceUri: vmServiceUri,
+                connected: true,
+                dtd: dartToolingDaemon,
+                cacheResult: false,
+              );
+          if (!detectRootResponse.success) {
+            warnings.add(
+              detectRootResponse.message ??
+                  'Failed to detect root package for VM service '
+                      '($vmServiceUriString).',
             );
-        if (!detectRootResponse.success) {
-          warnings.add(
-            detectRootResponse.message ??
-                'Failed to detect root package for VM service '
-                    '($vmServiceUriString).',
-          );
-        } else {
-          rootFileUriString = detectRootResponse.uri?.toString();
+          } else {
+            rootFileUriString = detectRootResponse.uri?.toString();
+          }
+        } catch (e) {
+          warnings.add('$e');
+        } finally {
+          await dartToolingDaemon?.close();
         }
-      } catch (e) {
-        warnings.add('$e');
-      } finally {
-        await dartToolingDaemon?.close();
       }
     }
     final rootDetectionFailed = warnings.isNotEmpty;

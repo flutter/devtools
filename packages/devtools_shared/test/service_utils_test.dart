@@ -212,34 +212,14 @@ void main() {
         ).toString(),
         equals('ws://remote.example.com:8181/ws'),
       );
-      expect(
-        normalizeVmServiceUri(
-          'http://192.168.1.1:8181',
-          uriCheck: allowAny,
-        ).toString(),
-        equals('http://192.168.1.1:8181'),
-      );
-      expect(
-        normalizeVmServiceUri(
-          'http://10.0.0.1:8181',
-          uriCheck: allowAny,
-        ).toString(),
-        equals('http://10.0.0.1:8181'),
-      );
-      expect(
-        normalizeVmServiceUri(
-          'http://[::2]:8181',
-          uriCheck: allowAny,
-        ).toString(),
-        equals('http://[::2]:8181'),
-      );
-      expect(
-        normalizeVmServiceUri(
-          'wss://remote.example.com:8181/ws',
-          uriCheck: allowAny,
-        ).toString(),
-        equals('wss://remote.example.com:8181/ws'),
-      );
+      for (final uri in const [
+        'http://192.168.1.1:8181',
+        'http://10.0.0.1:8181',
+        'http://[::2]:8181',
+        'wss://remote.example.com:8181/ws',
+      ]) {
+        expect(normalizeVmServiceUri(uri, uriCheck: allowAny).toString(), uri);
+      }
 
       bool allowSecureProxy(Uri uri) =>
           isLoopbackUri(uri) ||
