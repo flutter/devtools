@@ -3,6 +3,14 @@ Copyright 2025 The Flutter Authors
 Use of this source code is governed by a BSD-style license that can be
 found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
 -->
+# 15.1.0-wip
+
+* Decouple host-access policy from `normalizeVmServiceUri` by allowing
+  non-loopback hosts with an optional `isAllowedHost` predicate (while still
+  requiring an allowed VM service scheme and non-empty host), and enforce
+  server-side VM service host restrictions at the `ServerApi` boundary using
+  `disableOriginCheck` and `allowedOrigins`.
+
 # 15.0.0
 
 * **Breaking change:** Require `POST` (with `devToolsRequestHeader`) or `OPTIONS`

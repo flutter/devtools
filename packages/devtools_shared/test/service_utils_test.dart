@@ -161,18 +161,128 @@ void main() {
       );
     });
 
-    test('returns null for non-loopback hosts', () {
-      expect(normalizeVmServiceUri('ws://attacker.evil/fake'), isNull);
-      expect(normalizeVmServiceUri('http://192.168.1.1:8181'), isNull);
-      expect(normalizeVmServiceUri('http://10.0.0.1:8181'), isNull);
-      expect(normalizeVmServiceUri('http://127.256.0.1:8181'), isNull);
-      expect(normalizeVmServiceUri('http://[::2]:8181'), isNull);
+    test('allows valid non-loopback URIs with allowed schemes by default', () {
+      expect(
+        normalizeVmServiceUri(
+          r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler',
+        ).toString(),
+        equals(r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler'),
+      );
+      expect(
+        normalizeVmServiceUri(
+          '?uri=sses%3A%2F%2Fb2607.proxy.example.com%2FlKlD4qaB4Go%3D%2F%24debugHandler',
+        ).toString(),
+        equals(r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler'),
+      );
+      expect(
+        normalizeVmServiceUri(
+          'https://a1234.proxy.example.com/?uri=sses%3A%2F%2Fb2607.proxy.example.com%2FlKlD4qaB4Go%3D%2F%24debugHandler',
+        ).toString(),
+        equals(r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler'),
+      );
+      expect(
+        normalizeVmServiceUri('http://192.168.1.1:8181').toString(),
+        equals('http://192.168.1.1:8181'),
+      );
+      expect(
+        normalizeVmServiceUri('http://10.0.0.1:8181').toString(),
+        equals('http://10.0.0.1:8181'),
+      );
+      expect(
+        normalizeVmServiceUri('http://[::2]:8181').toString(),
+        equals('http://[::2]:8181'),
+      );
+      expect(
+        normalizeVmServiceUri('wss://remote.example.com:8181/ws').toString(),
+        equals('wss://remote.example.com:8181/ws'),
+      );
     });
 
-    test('returns null for disallowed schemes', () {
+    test('enforces isAllowedHost predicate when provided', () {
+      expect(
+        normalizeVmServiceUri(
+          'http://127.0.0.1:8181',
+          isAllowedHost: isLoopbackHost,
+        ).toString(),
+        equals('http://127.0.0.1:8181'),
+      );
+      expect(
+        normalizeVmServiceUri(
+          'http://[::1]:8181',
+          isAllowedHost: isLoopbackHost,
+        ).toString(),
+        equals('http://[::1]:8181'),
+      );
+      expect(
+        normalizeVmServiceUri(
+          'ws://attacker.evil/fake',
+          isAllowedHost: isLoopbackHost,
+        ),
+        isNull,
+      );
+      expect(
+        normalizeVmServiceUri(
+          'http://192.168.1.1:8181',
+          isAllowedHost: isLoopbackHost,
+        ),
+        isNull,
+      );
+      expect(
+        normalizeVmServiceUri(
+          'http://10.0.0.1:8181',
+          isAllowedHost: isLoopbackHost,
+        ),
+        isNull,
+      );
+      expect(
+        normalizeVmServiceUri(
+          'http://127.256.0.1:8181',
+          isAllowedHost: isLoopbackHost,
+        ),
+        isNull,
+      );
+      expect(
+        normalizeVmServiceUri(
+          'http://[::2]:8181',
+          isAllowedHost: isLoopbackHost,
+        ),
+        isNull,
+      );
+      expect(
+        normalizeVmServiceUri(
+          r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler',
+          isAllowedHost: isLoopbackHost,
+        ),
+        isNull,
+      );
+
+      bool allowProxyOrLoopback(String host) =>
+          isLoopbackHost(host) || host.endsWith('.proxy.example.com');
+      expect(
+        normalizeVmServiceUri(
+          r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler',
+          isAllowedHost: allowProxyOrLoopback,
+        ).toString(),
+        equals(r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler'),
+      );
+      expect(
+        normalizeVmServiceUri(
+          'ws://attacker.evil/fake',
+          isAllowedHost: allowProxyOrLoopback,
+        ),
+        isNull,
+      );
+    });
+
+    test('returns null for disallowed schemes or empty/malformed hosts', () {
       expect(normalizeVmServiceUri('file:///etc/passwd'), isNull);
       expect(normalizeVmServiceUri('javascript:alert(1)'), isNull);
       expect(normalizeVmServiceUri('ftp://127.0.0.1:8181/'), isNull);
+      expect(normalizeVmServiceUri('data:text/plain;base64,SGVsbG8='), isNull);
+      expect(normalizeVmServiceUri('http:///path'), isNull);
+      expect(normalizeVmServiceUri('ws://'), isNull);
+      expect(normalizeVmServiceUri('http://:8181'), isNull);
+      expect(normalizeVmServiceUri('http%3A%2F%2F127.0.0.1%ZZ'), isNull);
     });
   });
 

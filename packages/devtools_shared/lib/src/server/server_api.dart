@@ -217,11 +217,16 @@ class ServerApi {
   ///
   /// Set [disableOriginCheck] to `true` to bypass `Host`, `Origin`, and
   /// `Sec-Fetch-Site` validation while still enforcing HTTP method and
-  /// [devToolsRequestHeader] checks.
+  /// [devToolsRequestHeader] checks. When `true`, outbound server connections
+  /// to non-loopback VM service hosts are also permitted (scheme validation
+  /// still applies).
   ///
   /// Pass [allowedOrigins] to permit requests from specific non-loopback
   /// origins (and their corresponding `Host` headers) in addition to loopback
-  /// hosts and origins.
+  /// hosts and origins. Hosts listed in [allowedOrigins] are also permitted as
+  /// outbound VM service targets in handlers that connect to a VM service
+  /// (such as [apiNotifyForVmServiceConnection] and
+  /// [ExtensionsApi.apiServeAvailableExtensions]).
   static FutureOr<shelf.Response> handle(
     shelf.Request request, {
     required ExtensionsManager extensionsManager,
@@ -256,12 +261,18 @@ class ServerApi {
       );
     }
     final queryParams = request.requestedUri.queryParameters;
+    // Enforce host-access policy for outbound server-to-VM-service connections
+    // (package root detection and DTD registration) to prevent SSRF, since
+    // `normalizeVmServiceUri` allows non-loopback hosts for client workflows.
+    bool isAllowedVmServiceHost(String host) =>
+        disableOriginCheck || _isAllowedHost(host, allowedOrigins);
     switch (request.url.path) {
       case apiNotifyForVmServiceConnection:
         return VmServiceHandler.handleNotifyForVmServiceConnection(
           api,
           queryParams,
           dtd,
+          isAllowedVmServiceHost: isAllowedVmServiceHost,
         );
 
       // ----- Flutter Tool GA store. -----
@@ -334,6 +345,7 @@ class ServerApi {
           queryParams,
           extensionsManager,
           dtd,
+          isAllowedVmServiceHost: isAllowedVmServiceHost,
         );
 
       case ExtensionsApi.apiExtensionEnabledState:

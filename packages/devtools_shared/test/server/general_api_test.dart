@@ -886,6 +886,166 @@ void main() {
         }, timeout: const Timeout.factor(4));
       });
 
+      group(apiNotifyForVmServiceConnection, () {
+        late Directory tempPkgDir;
+
+        setUp(() {
+          tempPkgDir = Directory.systemTemp.createTempSync(
+            'notify_vm_service_test_',
+          );
+          File(p.join(tempPkgDir.path, 'pubspec.yaml')).createSync();
+        });
+
+        tearDown(() {
+          server.VmServiceHandler.clearPackageRootsForTesting();
+          if (tempPkgDir.existsSync()) {
+            tempPkgDir.deleteSync(recursive: true);
+          }
+        });
+
+        Future<Response> sendNotifyRequest({
+          required String vmServiceUri,
+          bool connected = true,
+          String requestHost = 'localhost',
+          bool disableOriginCheck = false,
+          List<Uri> allowedOrigins = const <Uri>[],
+        }) async {
+          final request = Request(
+            'POST',
+            Uri(
+              scheme: 'https',
+              host: requestHost,
+              path: apiNotifyForVmServiceConnection,
+              queryParameters: {
+                apiParameterValueKey: vmServiceUri,
+                apiParameterVmServiceConnected: connected.toString(),
+              },
+            ),
+            headers: const {devToolsRequestHeader: '1'},
+          );
+          return await server.ServerApi.handle(
+            request,
+            extensionsManager: ExtensionsManager(),
+            deeplinkManager: FakeDeeplinkManager(),
+            dtd: dtd!.info,
+            disableOriginCheck: disableOriginCheck,
+            allowedOrigins: allowedOrigins,
+          );
+        }
+
+        test(
+          'rejects non-loopback vmServiceUri by default to prevent SSRF',
+          () async {
+            for (final nonLoopbackUri in const [
+              'ws://evil.host:8181/ws',
+              'http://169.254.169.254/latest/meta-data',
+              'http://192.168.1.42:8181/token=/',
+              r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler',
+            ]) {
+              final response = await sendNotifyRequest(
+                vmServiceUri: nonLoopbackUri,
+              );
+              expect(
+                response.statusCode,
+                HttpStatus.badRequest,
+                reason: 'Expected $nonLoopbackUri to be rejected by default',
+              );
+            }
+
+            final currentRoots =
+                (await testDtdConnection!.getIDEWorkspaceRoots())
+                    .ideWorkspaceRoots;
+            expect(currentRoots, isEmpty);
+          },
+        );
+
+        test(
+          'allows non-loopback vmServiceUri when host is in allowedOrigins',
+          () async {
+            const proxiedUri =
+                r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler';
+            final resolvedRoot = Uri.file(
+              p.normalize(tempPkgDir.resolveSymbolicLinksSync()),
+            );
+            server.VmServiceHandler.setPackageRootForVmServiceForTesting(
+              proxiedUri,
+              resolvedRoot,
+            );
+            await testDtdConnection!.setIDEWorkspaceRoots(dtd!.info!.secret!, [
+              resolvedRoot,
+            ]);
+
+            final allowedResponse = await sendNotifyRequest(
+              vmServiceUri: proxiedUri,
+              connected: false,
+              requestHost: 'b2607.proxy.example.com',
+              allowedOrigins: [Uri.parse('https://b2607.proxy.example.com')],
+            );
+            expect(allowedResponse.statusCode, HttpStatus.ok);
+            final rootsAfterDisconnect =
+                (await testDtdConnection!.getIDEWorkspaceRoots())
+                    .ideWorkspaceRoots;
+            expect(rootsAfterDisconnect, isEmpty);
+
+            final otherHostResponse = await sendNotifyRequest(
+              vmServiceUri: 'ws://evil.host:8181/ws',
+              connected: false,
+              requestHost: 'b2607.proxy.example.com',
+              allowedOrigins: [Uri.parse('https://b2607.proxy.example.com')],
+            );
+            expect(otherHostResponse.statusCode, HttpStatus.badRequest);
+          },
+        );
+
+        test('allows non-loopback vmServiceUri when disableOriginCheck is true '
+            'while still rejecting disallowed schemes', () async {
+          const proxiedUri =
+              r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler';
+          final resolvedRoot = Uri.file(
+            p.normalize(tempPkgDir.resolveSymbolicLinksSync()),
+          );
+          server.VmServiceHandler.setPackageRootForVmServiceForTesting(
+            proxiedUri,
+            resolvedRoot,
+          );
+          await testDtdConnection!.setIDEWorkspaceRoots(dtd!.info!.secret!, [
+            resolvedRoot,
+          ]);
+
+          final allowedResponse = await sendNotifyRequest(
+            vmServiceUri: proxiedUri,
+            connected: false,
+            requestHost: 'a1234.proxy.example.com',
+            disableOriginCheck: true,
+          );
+          expect(allowedResponse.statusCode, HttpStatus.ok);
+          final rootsAfterDisconnect =
+              (await testDtdConnection!.getIDEWorkspaceRoots())
+                  .ideWorkspaceRoots;
+          expect(rootsAfterDisconnect, isEmpty);
+
+          for (final disallowedSchemeUri in const [
+            'file:///etc/passwd',
+            'javascript:alert(1)',
+            'ftp://127.0.0.1:8181/',
+          ]) {
+            final response = await sendNotifyRequest(
+              vmServiceUri: disallowedSchemeUri,
+              connected: false,
+              requestHost: 'a1234.proxy.example.com',
+              disableOriginCheck: true,
+            );
+            expect(
+              response.statusCode,
+              HttpStatus.badRequest,
+              reason:
+                  'Expected $disallowedSchemeUri to be rejected even when '
+                  'disableOriginCheck is true',
+            );
+          }
+        });
+      });
+
       group('detectRootPackageForVmService', () {
         TestDartApp? app;
         late String resolvedAppDirectoryPath;

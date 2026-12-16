@@ -68,12 +68,15 @@ void main() {
     ExtensionsManager manager, {
     bool includeRuntimeRoot = true,
     String? vmServiceUriOverride,
+    String requestHost = 'localhost',
+    bool disableOriginCheck = false,
+    List<Uri> allowedOrigins = const <Uri>[],
   }) async {
     final request = Request(
       'post',
       Uri(
         scheme: 'https',
-        host: 'localhost',
+        host: requestHost,
         path: ExtensionsApi.apiServeAvailableExtensions,
         queryParameters: {
           ExtensionsApi.vmServiceUriPropertyName:
@@ -88,6 +91,8 @@ void main() {
       extensionsManager: manager,
       deeplinkManager: FakeDeeplinkManager(),
       dtd: dtd!.info,
+      disableOriginCheck: disableOriginCheck,
+      allowedOrigins: allowedOrigins,
     );
   }
 
@@ -234,6 +239,8 @@ void main() {
           'file://remotehost/share/app',
           'file:///Users/me/app',
           'ws://evil.host:8181/ws',
+          'http://169.254.169.254/latest/meta-data',
+          r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler',
           'not_a_uri',
         ]) {
           final response = await serveExtensions(
@@ -253,6 +260,61 @@ void main() {
           extensionsManager.serveAvailableExtensions(uncUri, <String>[], null),
           throwsArgumentError,
         );
+      },
+    );
+
+    test(
+      'allows non-loopback vmServiceUri when permitted by allowedOrigins or '
+      'disableOriginCheck, while still rejecting disallowed schemes',
+      () async {
+        await initializeTestDirectory();
+        const proxiedVmServiceUri =
+            r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler';
+        VmServiceHandler.setPackageRootForVmServiceForTesting(
+          proxiedVmServiceUri,
+          Uri.parse(extensionTestManager.runtimeAppRoot),
+        );
+
+        final allowedOriginsResponse = await serveExtensions(
+          extensionsManager,
+          vmServiceUriOverride: proxiedVmServiceUri,
+          requestHost: 'b2607.proxy.example.com',
+          allowedOrigins: [Uri.parse('https://b2607.proxy.example.com')],
+        );
+        expect(allowedOriginsResponse.statusCode, HttpStatus.ok);
+        _verifyAllExtensions(extensionsManager);
+
+        final disableOriginCheckManager = ExtensionsManager();
+        final disableOriginCheckResponse = await serveExtensions(
+          disableOriginCheckManager,
+          vmServiceUriOverride: proxiedVmServiceUri,
+          requestHost: 'a1234.proxy.example.com',
+          disableOriginCheck: true,
+        );
+        expect(disableOriginCheckResponse.statusCode, HttpStatus.ok);
+        _verifyAllExtensions(disableOriginCheckManager);
+
+        for (final disallowedSchemeUri in const [
+          'file:///Users/me/app',
+          'ftp://b2607.proxy.example.com/app',
+          'javascript:alert(1)',
+        ]) {
+          final rejectedManager = ExtensionsManager();
+          final response = await serveExtensions(
+            rejectedManager,
+            vmServiceUriOverride: disallowedSchemeUri,
+            requestHost: 'a1234.proxy.example.com',
+            disableOriginCheck: true,
+          );
+          expect(
+            response.statusCode,
+            HttpStatus.badRequest,
+            reason:
+                'Expected $disallowedSchemeUri to be rejected even when '
+                'disableOriginCheck is true',
+          );
+          expect(rejectedManager.devtoolsExtensions, isEmpty);
+        }
       },
     );
 

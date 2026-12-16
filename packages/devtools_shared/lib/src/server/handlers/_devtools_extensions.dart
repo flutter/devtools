@@ -10,8 +10,9 @@ extension _ExtensionsApiHandler on Never {
     ServerApi api,
     Map<String, String> queryParams,
     ExtensionsManager extensionsManager,
-    DtdInfo? dtd,
-  ) async {
+    DtdInfo? dtd, {
+    bool Function(String host) isAllowedVmServiceHost = isLoopbackHost,
+  }) async {
     final missingRequiredParams = ServerApi._checkRequiredParameters(
       const [ExtensionsApi.vmServiceUriPropertyName],
       queryParams: queryParams,
@@ -26,7 +27,13 @@ extension _ExtensionsApiHandler on Never {
         queryParams[ExtensionsApi.vmServiceUriPropertyName];
     String? rootFileUriString;
     if (vmServiceUriString != null && vmServiceUriString.isNotEmpty) {
-      final vmServiceUri = normalizeVmServiceUri(vmServiceUriString);
+      // Enforce the server's host-access policy before opening an outbound
+      // VM service connection to resolve the connected app's package root,
+      // preventing SSRF and untrusted package-root discovery.
+      final vmServiceUri = normalizeVmServiceUri(
+        vmServiceUriString,
+        isAllowedHost: isAllowedVmServiceHost,
+      );
       if (vmServiceUri == null) {
         return api.badRequest(
           'Cannot normalize VM service URI: $vmServiceUriString',

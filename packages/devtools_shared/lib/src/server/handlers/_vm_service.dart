@@ -193,6 +193,10 @@ extension VmServiceHandler on Never {
   /// [detectRootPackageForVmService], and updates DTD's IDE workspace roots via
   /// [updateDtdWorkspaceRoots].
   ///
+  /// [isAllowedVmServiceHost] controls which VM service hosts the server is
+  /// permitted to register with DTD and connect to when resolving package
+  /// roots, defaulting to [isLoopbackHost] to prevent SSRF.
+  ///
   /// Returns a [ServerApi.success] no-op response via [api] if [dtd] is
   /// unavailable or has no secret, [ServerApi.badRequest] if required
   /// parameters are missing or invalid, or [ServerApi.serverError] if package
@@ -200,8 +204,9 @@ extension VmServiceHandler on Never {
   static Future<shelf.Response> handleNotifyForVmServiceConnection(
     ServerApi api,
     Map<String, String> queryParams,
-    DtdInfo? dtd,
-  ) async {
+    DtdInfo? dtd, {
+    bool Function(String host) isAllowedVmServiceHost = isLoopbackHost,
+  }) async {
     final missingRequiredParams = ServerApi._checkRequiredParameters(
       const [apiParameterValueKey, apiParameterVmServiceConnected],
       queryParams: queryParams,
@@ -231,7 +236,12 @@ extension VmServiceHandler on Never {
     }
 
     final vmServiceUriAsString = queryParams[apiParameterValueKey]!;
-    final vmServiceUri = normalizeVmServiceUri(vmServiceUriAsString);
+    // Enforce the server's host-access policy before registering the URI with
+    // DTD or opening an outbound VM service connection to detect package roots.
+    final vmServiceUri = normalizeVmServiceUri(
+      vmServiceUriAsString,
+      isAllowedHost: isAllowedVmServiceHost,
+    );
     if (vmServiceUri == null) {
       return api.badRequest(
         'Cannot normalize VM service URI: $vmServiceUriAsString',
