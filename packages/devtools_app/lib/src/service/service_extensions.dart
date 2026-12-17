@@ -359,7 +359,7 @@ final slowAnimations = ToggleableServiceExtensionDescription<num>.from(
 final togglePlatformMode = ServiceExtensionDescription<String>.from(
   extensions.togglePlatformMode,
   title: 'Override target platform',
-  iconAsset: 'icons/phone@2x.png',
+  iconData: Icons.smartphone,
   displayValues: [
     'Platform: iOS',
     'Platform: Android',
@@ -488,7 +488,7 @@ final enableOnDeviceInspector =
     ToggleableServiceExtensionDescription<bool>.from(
       extensions.enableOnDeviceInspector,
       title: 'Enable on-device inspector',
-      iconAsset: 'icons/general/locate@2x.png',
+      iconData: Icons.my_location,
       gaScreenName: gac.inspector,
       gaItem: gac.enableOnDeviceInspector,
       tooltip: 'Toggle on-device inspector',
@@ -497,7 +497,7 @@ final enableOnDeviceInspector =
 final structuredErrors = ToggleableServiceExtensionDescription<bool>.from(
   extensions.structuredErrors,
   title: 'Show structured errors',
-  iconAsset: 'icons/perf/RedExcl@2x.png',
+  iconData: Icons.error_outline,
   gaScreenName: gac.logging,
   gaItem: gac.structuredErrors,
   tooltip: 'Toggle showing structured errors for Flutter framework issues',
@@ -506,7 +506,7 @@ final structuredErrors = ToggleableServiceExtensionDescription<bool>.from(
 final countWidgetBuilds = ToggleableServiceExtensionDescription<bool>.from(
   extensions.countWidgetBuilds,
   title: 'Count widget builds',
-  iconAsset: 'icons/inspector/diagram@2x.png',
+  iconData: Icons.account_tree_outlined,
   gaScreenName: gac.performance,
   gaItem: gac.PerformanceEvents.countWidgetBuilds.nameOverride!,
   description: 'Counts widget builds for each Flutter frame.',

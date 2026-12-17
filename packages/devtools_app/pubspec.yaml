@@ -97,12 +97,9 @@ flutter:
     - icons/app_bar/
     - icons/custom/
     - icons/material_symbols/
-    - icons/general/
-    - icons/inspector/
     # TODO(elliette): The inspector icons are also used in the Property Editor.
     # They should be moved to a common directory.
     - icons/inspector/widget_icons/
-    - icons/perf/
     # We have to explicitly list every asset under `packages/perfetto_ui_compiled/`
     # since directory support is not available for assets under `packages/`.
     # See (https://github.com/flutter/flutter/issues/112019).
@@ -160,6 +157,3 @@ flutter:
           weight: 500
         - asset: fonts/Roboto_Mono/RobotoMono-Bold.ttf
           weight: 700
-    - family: Octicons
-      fonts:
-        - asset: fonts/Octicons.ttf

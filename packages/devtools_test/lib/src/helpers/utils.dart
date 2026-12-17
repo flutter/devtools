@@ -158,7 +158,6 @@ Future<void> loadFonts() async {
       'fonts/Roboto_Mono/RobotoMono-Medium.ttf',
       'fonts/Roboto_Mono/RobotoMono-Bold.ttf',
     ],
-    'Octicons': ['fonts/Octicons.ttf'],
   };
 
   final loadFontsFuture = fonts.entries.map((entry) async {
