@@ -18,7 +18,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../globals.dart';
 import '../primitives/listenable.dart';
-import '../ui/icons.dart';
 import '../ui/utils.dart';
 
 final _log = Logger('screen.dart');
@@ -76,9 +75,7 @@ enum ScreenMetaData {
   debugger(
     'debugger',
     title: 'Debugger',
-    // TODO(kenz): see if we can use a meterial icon or an asset icon so that
-    // we can remove the Octicons font family.
-    icon: Octicons.bug,
+    icon: Icons.bug_report_outlined,
     requiresDebugBuild: true,
     tutorialVideoTimestamp: '?t=513',
   ),

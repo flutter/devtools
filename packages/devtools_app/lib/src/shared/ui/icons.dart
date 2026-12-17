@@ -189,7 +189,3 @@ class FlutterMaterialIcons {
     );
   }
 }
-
-class Octicons {
-  static const bug = IconData(61714, fontFamily: 'Octicons');
-}
