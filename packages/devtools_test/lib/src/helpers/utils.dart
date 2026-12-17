@@ -144,19 +144,19 @@ Future<void> loadFonts() async {
 
   const fonts = {
     'Roboto': [
-      'fonts/Roboto/Roboto-Thin.ttf',
-      'fonts/Roboto/Roboto-Light.ttf',
-      'fonts/Roboto/Roboto-Regular.ttf',
-      'fonts/Roboto/Roboto-Medium.ttf',
-      'fonts/Roboto/Roboto-Bold.ttf',
-      'fonts/Roboto/Roboto-Black.ttf',
+      '../devtools_app_shared/lib/fonts/Roboto/Roboto-Thin.ttf',
+      '../devtools_app_shared/lib/fonts/Roboto/Roboto-Light.ttf',
+      '../devtools_app_shared/lib/fonts/Roboto/Roboto-Regular.ttf',
+      '../devtools_app_shared/lib/fonts/Roboto/Roboto-Medium.ttf',
+      '../devtools_app_shared/lib/fonts/Roboto/Roboto-Bold.ttf',
+      '../devtools_app_shared/lib/fonts/Roboto/Roboto-Black.ttf',
     ],
     'RobotoMono': [
-      'fonts/Roboto_Mono/RobotoMono-Thin.ttf',
-      'fonts/Roboto_Mono/RobotoMono-Light.ttf',
-      'fonts/Roboto_Mono/RobotoMono-Regular.ttf',
-      'fonts/Roboto_Mono/RobotoMono-Medium.ttf',
-      'fonts/Roboto_Mono/RobotoMono-Bold.ttf',
+      '../devtools_app_shared/lib/fonts/Roboto_Mono/RobotoMono-Thin.ttf',
+      '../devtools_app_shared/lib/fonts/Roboto_Mono/RobotoMono-Light.ttf',
+      '../devtools_app_shared/lib/fonts/Roboto_Mono/RobotoMono-Regular.ttf',
+      '../devtools_app_shared/lib/fonts/Roboto_Mono/RobotoMono-Medium.ttf',
+      '../devtools_app_shared/lib/fonts/Roboto_Mono/RobotoMono-Bold.ttf',
     ],
     'Octicons': ['fonts/Octicons.ttf'],
   };
