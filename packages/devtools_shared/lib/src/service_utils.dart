@@ -72,19 +72,31 @@ bool isLoopbackHost(String host) {
   }
 }
 
-/// Returns a normalized vm service uri.
+/// Returns whether [uri] targets a loopback host (see [isLoopbackHost]).
+bool isLoopbackUri(Uri uri) => isLoopbackHost(uri.host);
+
+/// Returns a normalized VM service URI, or `null` if [value] is invalid.
 ///
-/// Removes trailing characters, trailing url fragments, and decodes urls that
-/// were accidentally encoded.
+/// Removes leading/trailing whitespace, strips DevTools server `?uri=`
+/// prefixes and URL fragments, and decodes percent-encoded URLs.
 ///
-/// For example, given a [value] of http://127.0.0.1:60667/72K34Xmq0X0=/#/vm,
-/// this method will return the URI http://127.0.0.1:60667/72K34Xmq0X0=/.
+/// For example, given a [value] of `http://127.0.0.1:60667/72K34Xmq0X0=/#/vm`,
+/// this method returns the URI `http://127.0.0.1:60667/72K34Xmq0X0=/`.
 ///
-/// Returns `null` if the [Uri] parsed from [value] is not [Uri.isAbsolute]
-/// (i.e., it has no scheme or it has a fragment), does not use an allowed
-/// VM service scheme (`http`, `https`, `ws`, `wss`, `sse`, `sses`), or does
-/// not target a loopback host (`localhost`, `127.x.x.x`, `::1`, or `[::1]`).
-Uri? normalizeVmServiceUri(String value) {
+/// Always validates that the parsed [Uri] is [Uri.isAbsolute], has a non-empty
+/// [Uri.host], has no [Uri.userInfo], and uses an allowed VM service scheme
+/// (`http`, `https`, `ws`, `wss`, `sse`, `sses`).
+///
+/// By default, [uriCheck] enforces [isLoopbackUri] (fail-closed) to protect
+/// callers against server-side request forgery (SSRF) and untrusted targets.
+/// Callers that intentionally support non-loopback VM services (such as
+/// reverse-proxied or remote debugging workflows) can pass a custom [uriCheck]
+/// predicate to allow specific hosts, ports, or schemes (or `(_) => true` for
+/// browser clients).
+Uri? normalizeVmServiceUri(
+  String value, {
+  bool Function(Uri uri) uriCheck = isLoopbackUri,
+}) {
   value = value.trim();
 
   // Clean up urls that have a devtools server's prefix, aka:
@@ -106,11 +118,16 @@ Uri? normalizeVmServiceUri(String value) {
     }
   }
   final uri = Uri.tryParse(value.trim())?.removeFragment();
-  if (uri == null || !uri.isAbsolute) {
+  if (uri == null ||
+      !uri.isAbsolute ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty) {
     return null;
   }
-  const allowedSchemes = _allowedVmServiceSchemes;
-  if (!allowedSchemes.contains(uri.scheme) || !isLoopbackHost(uri.host)) {
+  if (!_allowedVmServiceSchemes.contains(uri.scheme)) {
+    return null;
+  }
+  if (!uriCheck(uri)) {
     return null;
   }
   if (uri.path.endsWith('/')) return uri;

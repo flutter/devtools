@@ -3,6 +3,12 @@ Copyright 2025 The Flutter Authors
 Use of this source code is governed by a BSD-style license that can be
 found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
 -->
+## 0.6.1-wip
+* Allow non-loopback VM service URIs in `ExtensionManager` (via `uriCheck` in
+  `normalizeVmServiceUri`) so extensions can connect in reverse-proxied and
+  remote debugging environments.
+* Updates `devtools_shared` constraint to `^15.1.0-wip`.
+
 ## 0.6.0
 * **Breaking change:** Migrated from `package:flutter/material.dart` to
   `package:material_ui/material_ui.dart` (`material_ui: ^1.4.0`).

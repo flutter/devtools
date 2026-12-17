@@ -17,6 +17,12 @@ import 'package:vm_service/utils.dart';
 import '../fakes.dart';
 import '../helpers/helpers.dart';
 
+const _proxiedUri =
+    r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler';
+
+bool _allowSecureProxy(Uri uri) =>
+    uri.isScheme('sses') && uri.host.endsWith('.proxy.example.com');
+
 void main() {
   group('General DevTools server API', () {
     group('request validation', () {
@@ -570,16 +576,25 @@ void main() {
     });
 
     group(apiNotifyForVmServiceConnection, () {
+      final dummyDtd = DtdInfo(
+        Uri.parse('ws://dtd/uri'),
+        secret: 'fake_secret',
+      );
+
       Future<Response> sendNotifyRequest({
         required DtdInfo? dtd,
         Map<String, Object?>? queryParameters,
+        String requestHost = 'localhost',
+        bool disableOriginCheck = false,
+        List<Uri> allowedOrigins = const <Uri>[],
+        bool Function(Uri uri)? vmServiceUriCheck,
         // ignore: avoid-redundant-async, returning FutureOr.
       }) async {
         final request = Request(
           'post',
           Uri(
             scheme: 'https',
-            host: 'localhost',
+            host: requestHost,
             path: apiNotifyForVmServiceConnection,
             queryParameters: queryParameters,
           ),
@@ -590,6 +605,9 @@ void main() {
           extensionsManager: ExtensionsManager(),
           deeplinkManager: FakeDeeplinkManager(),
           dtd: dtd,
+          disableOriginCheck: disableOriginCheck,
+          allowedOrigins: allowedOrigins,
+          vmServiceUriCheck: vmServiceUriCheck,
         );
       }
 
@@ -607,7 +625,7 @@ void main() {
 
       test('returns badRequest for invalid VM service argument', () async {
         final response = await sendNotifyRequest(
-          dtd: DtdInfo(Uri.parse('ws://dtd/uri'), secret: 'fake_secret'),
+          dtd: dummyDtd,
           queryParameters: {
             apiParameterValueKey: 'fake_uri',
             apiParameterVmServiceConnected: 'true',
@@ -623,7 +641,7 @@ void main() {
         'returns badRequest for invalid $apiParameterVmServiceConnected argument',
         () async {
           final response = await sendNotifyRequest(
-            dtd: DtdInfo(Uri.parse('ws://dtd/uri'), secret: 'fake_secret'),
+            dtd: dummyDtd,
             queryParameters: {
               apiParameterValueKey: 'ws://127.0.0.1:8181/LEpVqqD7E_Y=/ws',
               apiParameterVmServiceConnected: 'bad_arg',
@@ -634,6 +652,116 @@ void main() {
             await response.readAsString(),
             contains('Cannot parse $apiParameterVmServiceConnected parameter'),
           );
+        },
+      );
+
+      test(
+        'rejects non-loopback vmServiceUri by default and ignores '
+        'disableOriginCheck and allowedOrigins for outbound targets',
+        () async {
+          for (final nonLoopbackUri in const [
+            'ws://evil.host:8181/ws',
+            'http://169.254.169.254/latest/meta-data',
+            'http://192.168.1.42:8181/token=/',
+            _proxiedUri,
+          ]) {
+            final response = await sendNotifyRequest(
+              dtd: dummyDtd,
+              queryParameters: {
+                apiParameterValueKey: nonLoopbackUri,
+                apiParameterVmServiceConnected: 'true',
+              },
+            );
+            expect(
+              response.statusCode,
+              HttpStatus.badRequest,
+              reason: 'Expected $nonLoopbackUri to be rejected by default',
+            );
+          }
+
+          final disableOriginCheckResponse = await sendNotifyRequest(
+            dtd: dummyDtd,
+            requestHost: 'a1234.proxy.example.com',
+            disableOriginCheck: true,
+            queryParameters: {
+              apiParameterValueKey: _proxiedUri,
+              apiParameterVmServiceConnected: 'false',
+            },
+          );
+          expect(disableOriginCheckResponse.statusCode, HttpStatus.badRequest);
+
+          final allowedOriginsResponse = await sendNotifyRequest(
+            dtd: dummyDtd,
+            requestHost: 'b2607.proxy.example.com',
+            allowedOrigins: [Uri.parse('https://b2607.proxy.example.com')],
+            queryParameters: {
+              apiParameterValueKey: _proxiedUri,
+              apiParameterVmServiceConnected: 'false',
+            },
+          );
+          expect(allowedOriginsResponse.statusCode, HttpStatus.badRequest);
+        },
+      );
+
+      test(
+        'enforces vmServiceUriCheck and incoming Host validation independently',
+        () async {
+          final allowedOrigins = [Uri.parse('https://a1234.proxy.example.com')];
+
+          for (final rejectedUri in const [
+            'ws://evil.host:8181/ws',
+            'http://b2607.proxy.example.com/app',
+          ]) {
+            final response = await sendNotifyRequest(
+              dtd: dummyDtd,
+              requestHost: 'a1234.proxy.example.com',
+              allowedOrigins: allowedOrigins,
+              vmServiceUriCheck: _allowSecureProxy,
+              queryParameters: {
+                apiParameterValueKey: rejectedUri,
+                apiParameterVmServiceConnected: 'false',
+              },
+            );
+            expect(
+              response.statusCode,
+              HttpStatus.badRequest,
+              reason: 'Expected $rejectedUri to be rejected',
+            );
+          }
+
+          for (final disallowedSchemeUri in const [
+            'file:///etc/passwd',
+            'ftp://b2607.proxy.example.com/app',
+            'javascript:alert(1)',
+          ]) {
+            final response = await sendNotifyRequest(
+              dtd: dummyDtd,
+              requestHost: 'a1234.proxy.example.com',
+              allowedOrigins: allowedOrigins,
+              vmServiceUriCheck: (_) => true,
+              queryParameters: {
+                apiParameterValueKey: disallowedSchemeUri,
+                apiParameterVmServiceConnected: 'false',
+              },
+            );
+            expect(
+              response.statusCode,
+              HttpStatus.badRequest,
+              reason: 'Expected $disallowedSchemeUri to be rejected',
+            );
+          }
+
+          final disallowedHostResponse = await sendNotifyRequest(
+            dtd: dummyDtd,
+            requestHost: 'b2607.proxy.example.com',
+            allowedOrigins: allowedOrigins,
+            vmServiceUriCheck: _allowSecureProxy,
+            queryParameters: {
+              apiParameterValueKey: _proxiedUri,
+              apiParameterVmServiceConnected: 'false',
+            },
+          );
+          expect(disallowedHostResponse.statusCode, HttpStatus.forbidden);
         },
       );
     });
@@ -884,6 +1012,68 @@ void main() {
           await updateWorkspaceRoots(root: rootUri1, connected: false);
           await verifyWorkspaceRoots({});
         }, timeout: const Timeout.factor(4));
+      });
+
+      group(apiNotifyForVmServiceConnection, () {
+        tearDown(server.VmServiceHandler.clearPackageRootsForTesting);
+
+        test(
+          'allows non-loopback and loopback vmServiceUri with vmServiceUriCheck',
+          () async {
+            final syntheticRoot = Uri.parse('file:///Users/me/package_root_1');
+            final cases = [
+              (
+                uri: _proxiedUri,
+                requestHost: 'a1234.proxy.example.com',
+                allowedOrigins: [Uri.parse('https://a1234.proxy.example.com')],
+              ),
+              (
+                uri: 'ws://127.0.0.1:8181/loopback=/ws',
+                requestHost: 'localhost',
+                allowedOrigins: const <Uri>[],
+              ),
+            ];
+
+            for (final (:uri, :requestHost, :allowedOrigins) in cases) {
+              server.VmServiceHandler.setPackageRootForVmServiceForTesting(
+                uri,
+                syntheticRoot,
+              );
+              await testDtdConnection!.setIDEWorkspaceRoots(
+                dtd!.info!.secret!,
+                [syntheticRoot],
+              );
+
+              final request = Request(
+                'POST',
+                Uri(
+                  scheme: 'https',
+                  host: requestHost,
+                  path: apiNotifyForVmServiceConnection,
+                  queryParameters: {
+                    apiParameterValueKey: uri,
+                    apiParameterVmServiceConnected: 'false',
+                  },
+                ),
+                headers: const {devToolsRequestHeader: '1'},
+              );
+              final response = await server.ServerApi.handle(
+                request,
+                extensionsManager: ExtensionsManager(),
+                deeplinkManager: FakeDeeplinkManager(),
+                dtd: dtd!.info,
+                allowedOrigins: allowedOrigins,
+                vmServiceUriCheck: _allowSecureProxy,
+              );
+              expect(response.statusCode, HttpStatus.ok);
+              expect(
+                (await testDtdConnection!.getIDEWorkspaceRoots())
+                    .ideWorkspaceRoots,
+                isEmpty,
+              );
+            }
+          },
+        );
       });
 
       group('detectRootPackageForVmService', () {

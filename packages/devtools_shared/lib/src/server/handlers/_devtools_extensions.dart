@@ -10,8 +10,9 @@ extension _ExtensionsApiHandler on Never {
     ServerApi api,
     Map<String, String> queryParams,
     ExtensionsManager extensionsManager,
-    DtdInfo? dtd,
-  ) async {
+    DtdInfo? dtd, {
+    required bool Function(Uri uri) vmServiceUriCheck,
+  }) async {
     final missingRequiredParams = ServerApi._checkRequiredParameters(
       const [ExtensionsApi.vmServiceUriPropertyName],
       queryParams: queryParams,
@@ -25,44 +26,64 @@ extension _ExtensionsApiHandler on Never {
     final vmServiceUriString =
         queryParams[ExtensionsApi.vmServiceUriPropertyName];
     String? rootFileUriString;
+    var rootDetectionFailed = false;
     if (vmServiceUriString != null && vmServiceUriString.isNotEmpty) {
-      final vmServiceUri = normalizeVmServiceUri(vmServiceUriString);
+      final vmServiceUri = normalizeVmServiceUri(
+        vmServiceUriString,
+        uriCheck: (_) => true,
+      );
       if (vmServiceUri == null) {
         return api.badRequest(
           'Cannot normalize VM service URI: $vmServiceUriString',
         );
       }
 
-      DartToolingDaemon? dartToolingDaemon;
-      try {
-        final dtdUri = dtd?.localUri;
-        if (dtdUri != null) {
-          dartToolingDaemon = await DartToolingDaemon.connect(dtdUri);
-        }
-        final detectRootResponse =
-            await VmServiceHandler.detectRootPackageForVmService(
-              vmServiceUriAsString: vmServiceUriString,
-              vmServiceUri: vmServiceUri,
-              connected: true,
-              dtd: dartToolingDaemon,
-              cacheResult: false,
+      // Enforce the server's URI policy before opening an outbound VM service
+      // connection to resolve the connected app's package root, preventing
+      // SSRF and untrusted package-root discovery. When a valid VM service URI
+      // is disallowed (e.g. a remote or reverse-proxied session without a
+      // custom `vmServiceUriCheck`), record a warning and skip runtime root
+      // detection so static extensions from DTD workspace roots can still be
+      // served (returning 200 with the warning even if no static extensions
+      // exist).
+      if (!vmServiceUriCheck(vmServiceUri)) {
+        warnings.add(
+          'Skipping runtime extension detection for disallowed VM service '
+          'URI ($vmServiceUriString).',
+        );
+      } else {
+        DartToolingDaemon? dartToolingDaemon;
+        try {
+          final dtdUri = dtd?.localUri;
+          if (dtdUri != null) {
+            dartToolingDaemon = await DartToolingDaemon.connect(dtdUri);
+          }
+          final detectRootResponse =
+              await VmServiceHandler.detectRootPackageForVmService(
+                vmServiceUriAsString: vmServiceUriString,
+                vmServiceUri: vmServiceUri,
+                connected: true,
+                dtd: dartToolingDaemon,
+                cacheResult: false,
+              );
+          if (!detectRootResponse.success) {
+            rootDetectionFailed = true;
+            warnings.add(
+              detectRootResponse.message ??
+                  'Failed to detect root package for VM service '
+                      '($vmServiceUriString).',
             );
-        if (!detectRootResponse.success) {
-          warnings.add(
-            detectRootResponse.message ??
-                'Failed to detect root package for VM service '
-                    '($vmServiceUriString).',
-          );
-        } else {
-          rootFileUriString = detectRootResponse.uri?.toString();
+          } else {
+            rootFileUriString = detectRootResponse.uri?.toString();
+          }
+        } catch (e) {
+          rootDetectionFailed = true;
+          warnings.add('$e');
+        } finally {
+          await dartToolingDaemon?.close();
         }
-      } catch (e) {
-        warnings.add('$e');
-      } finally {
-        await dartToolingDaemon?.close();
       }
     }
-    final rootDetectionFailed = warnings.isNotEmpty;
     final result = <String, Object?>{};
 
     /// Helper to return a success response with all available extensions

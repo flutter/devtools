@@ -203,7 +203,10 @@ class ExtensionManager {
 
     try {
       final finishedCompleter = Completer<void>();
-      final normalizedUri = normalizeVmServiceUri(vmServiceUri);
+      final normalizedUri = normalizeVmServiceUri(
+        vmServiceUri,
+        uriCheck: (_) => true,
+      );
       if (normalizedUri == null) {
         throw Exception('unable to normalize uri because it is not absolute');
       }
