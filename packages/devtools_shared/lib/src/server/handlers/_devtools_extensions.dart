@@ -26,6 +26,7 @@ extension _ExtensionsApiHandler on Never {
     final vmServiceUriString =
         queryParams[ExtensionsApi.vmServiceUriPropertyName];
     String? rootFileUriString;
+    var rootDetectionFailed = false;
     if (vmServiceUriString != null && vmServiceUriString.isNotEmpty) {
       final vmServiceUri = normalizeVmServiceUri(
         vmServiceUriString,
@@ -43,7 +44,8 @@ extension _ExtensionsApiHandler on Never {
       // is disallowed (e.g. a remote or reverse-proxied session without a
       // custom `vmServiceUriCheck`), record a warning and skip runtime root
       // detection so static extensions from DTD workspace roots can still be
-      // served.
+      // served (returning 200 with the warning even if no static extensions
+      // exist).
       if (!vmServiceUriCheck(vmServiceUri)) {
         warnings.add(
           'Skipping runtime extension detection for disallowed VM service '
@@ -65,6 +67,7 @@ extension _ExtensionsApiHandler on Never {
                 cacheResult: false,
               );
           if (!detectRootResponse.success) {
+            rootDetectionFailed = true;
             warnings.add(
               detectRootResponse.message ??
                   'Failed to detect root package for VM service '
@@ -74,13 +77,13 @@ extension _ExtensionsApiHandler on Never {
             rootFileUriString = detectRootResponse.uri?.toString();
           }
         } catch (e) {
+          rootDetectionFailed = true;
           warnings.add('$e');
         } finally {
           await dartToolingDaemon?.close();
         }
       }
     }
-    final rootDetectionFailed = warnings.isNotEmpty;
     final result = <String, Object?>{};
 
     /// Helper to return a success response with all available extensions

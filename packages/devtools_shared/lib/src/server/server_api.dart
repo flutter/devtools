@@ -271,7 +271,7 @@ class ServerApi {
     // Gate outbound server-to-VM-service connections (package root detection
     // and DTD registration) strictly on loopback URIs plus any explicit
     // [vmServiceUriCheck] predicate, independent of incoming origin checks.
-    bool effectiveVmServiceUriCheck(Uri uri) =>
+    bool isAllowedVmServiceUri(Uri uri) =>
         isLoopbackUri(uri) || (vmServiceUriCheck?.call(uri) ?? false);
     switch (request.url.path) {
       case apiNotifyForVmServiceConnection:
@@ -279,7 +279,7 @@ class ServerApi {
           api,
           queryParams,
           dtd,
-          vmServiceUriCheck: effectiveVmServiceUriCheck,
+          vmServiceUriCheck: isAllowedVmServiceUri,
         );
 
       // ----- Flutter Tool GA store. -----
@@ -352,7 +352,7 @@ class ServerApi {
           queryParams,
           extensionsManager,
           dtd,
-          vmServiceUriCheck: effectiveVmServiceUriCheck,
+          vmServiceUriCheck: isAllowedVmServiceUri,
         );
 
       case ExtensionsApi.apiExtensionEnabledState:

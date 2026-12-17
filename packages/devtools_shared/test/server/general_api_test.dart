@@ -711,9 +711,6 @@ void main() {
           for (final rejectedUri in const [
             'ws://evil.host:8181/ws',
             'http://b2607.proxy.example.com/app',
-            'file:///etc/passwd',
-            'ftp://b2607.proxy.example.com/app',
-            'javascript:alert(1)',
           ]) {
             final response = await sendNotifyRequest(
               dtd: dummyDtd,
@@ -729,6 +726,28 @@ void main() {
               response.statusCode,
               HttpStatus.badRequest,
               reason: 'Expected $rejectedUri to be rejected',
+            );
+          }
+
+          for (final disallowedSchemeUri in const [
+            'file:///etc/passwd',
+            'ftp://b2607.proxy.example.com/app',
+            'javascript:alert(1)',
+          ]) {
+            final response = await sendNotifyRequest(
+              dtd: dummyDtd,
+              requestHost: 'a1234.proxy.example.com',
+              allowedOrigins: allowedOrigins,
+              vmServiceUriCheck: (_) => true,
+              queryParameters: {
+                apiParameterValueKey: disallowedSchemeUri,
+                apiParameterVmServiceConnected: 'false',
+              },
+            );
+            expect(
+              response.statusCode,
+              HttpStatus.badRequest,
+              reason: 'Expected $disallowedSchemeUri to be rejected',
             );
           }
 
@@ -1002,76 +1021,57 @@ void main() {
           'allows non-loopback and loopback vmServiceUri with vmServiceUriCheck',
           () async {
             final syntheticRoot = Uri.parse('file:///Users/me/package_root_1');
-            server.VmServiceHandler.setPackageRootForVmServiceForTesting(
-              _proxiedUri,
-              syntheticRoot,
-            );
-            await testDtdConnection!.setIDEWorkspaceRoots(dtd!.info!.secret!, [
-              syntheticRoot,
-            ]);
-
-            final request = Request(
-              'POST',
-              Uri(
-                scheme: 'https',
-                host: 'a1234.proxy.example.com',
-                path: apiNotifyForVmServiceConnection,
-                queryParameters: {
-                  apiParameterValueKey: _proxiedUri,
-                  apiParameterVmServiceConnected: 'false',
-                },
+            final cases = [
+              (
+                uri: _proxiedUri,
+                requestHost: 'a1234.proxy.example.com',
+                allowedOrigins: [Uri.parse('https://a1234.proxy.example.com')],
               ),
-              headers: const {devToolsRequestHeader: '1'},
-            );
-            final response = await server.ServerApi.handle(
-              request,
-              extensionsManager: ExtensionsManager(),
-              deeplinkManager: FakeDeeplinkManager(),
-              dtd: dtd!.info,
-              allowedOrigins: [Uri.parse('https://a1234.proxy.example.com')],
-              vmServiceUriCheck: _allowSecureProxy,
-            );
-            expect(response.statusCode, HttpStatus.ok);
-            expect(
-              (await testDtdConnection!.getIDEWorkspaceRoots())
-                  .ideWorkspaceRoots,
-              isEmpty,
-            );
-
-            const loopbackUri = 'ws://127.0.0.1:8181/loopback=/ws';
-            server.VmServiceHandler.setPackageRootForVmServiceForTesting(
-              loopbackUri,
-              syntheticRoot,
-            );
-            await testDtdConnection!.setIDEWorkspaceRoots(dtd!.info!.secret!, [
-              syntheticRoot,
-            ]);
-            final loopbackRequest = Request(
-              'POST',
-              Uri(
-                scheme: 'https',
-                host: 'localhost',
-                path: apiNotifyForVmServiceConnection,
-                queryParameters: {
-                  apiParameterValueKey: loopbackUri,
-                  apiParameterVmServiceConnected: 'false',
-                },
+              (
+                uri: 'ws://127.0.0.1:8181/loopback=/ws',
+                requestHost: 'localhost',
+                allowedOrigins: const <Uri>[],
               ),
-              headers: const {devToolsRequestHeader: '1'},
-            );
-            final loopbackResponse = await server.ServerApi.handle(
-              loopbackRequest,
-              extensionsManager: ExtensionsManager(),
-              deeplinkManager: FakeDeeplinkManager(),
-              dtd: dtd!.info,
-              vmServiceUriCheck: _allowSecureProxy,
-            );
-            expect(loopbackResponse.statusCode, HttpStatus.ok);
-            expect(
-              (await testDtdConnection!.getIDEWorkspaceRoots())
-                  .ideWorkspaceRoots,
-              isEmpty,
-            );
+            ];
+
+            for (final (:uri, :requestHost, :allowedOrigins) in cases) {
+              server.VmServiceHandler.setPackageRootForVmServiceForTesting(
+                uri,
+                syntheticRoot,
+              );
+              await testDtdConnection!.setIDEWorkspaceRoots(
+                dtd!.info!.secret!,
+                [syntheticRoot],
+              );
+
+              final request = Request(
+                'POST',
+                Uri(
+                  scheme: 'https',
+                  host: requestHost,
+                  path: apiNotifyForVmServiceConnection,
+                  queryParameters: {
+                    apiParameterValueKey: uri,
+                    apiParameterVmServiceConnected: 'false',
+                  },
+                ),
+                headers: const {devToolsRequestHeader: '1'},
+              );
+              final response = await server.ServerApi.handle(
+                request,
+                extensionsManager: ExtensionsManager(),
+                deeplinkManager: FakeDeeplinkManager(),
+                dtd: dtd!.info,
+                allowedOrigins: allowedOrigins,
+                vmServiceUriCheck: _allowSecureProxy,
+              );
+              expect(response.statusCode, HttpStatus.ok);
+              expect(
+                (await testDtdConnection!.getIDEWorkspaceRoots())
+                    .ideWorkspaceRoots,
+                isEmpty,
+              );
+            }
           },
         );
       });

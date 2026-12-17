@@ -98,6 +98,34 @@ void main() {
     );
   }
 
+  Future<void> expectStaticOnlyWithWarning({
+    required String vmServiceUri,
+    String requestHost = 'localhost',
+    bool disableOriginCheck = false,
+    List<Uri> allowedOrigins = const <Uri>[],
+    bool Function(Uri uri)? vmServiceUriCheck,
+  }) async {
+    final manager = ExtensionsManager();
+    final response = await serveExtensions(
+      manager,
+      vmServiceUriOverride: vmServiceUri,
+      requestHost: requestHost,
+      disableOriginCheck: disableOriginCheck,
+      allowedOrigins: allowedOrigins,
+      vmServiceUriCheck: vmServiceUriCheck,
+    );
+    expect(response.statusCode, HttpStatus.ok);
+    _verifyAllExtensions(manager, includeRuntime: false);
+    final parsedResponse = json.decode(await response.readAsString()) as Map;
+    expect(
+      parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName],
+      contains(
+        'Skipping runtime extension detection for disallowed VM service '
+        'URI ($vmServiceUri)',
+      ),
+    );
+  }
+
   const proxiedVmServiceUri =
       r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler';
 
@@ -274,35 +302,6 @@ void main() {
           Uri.parse(extensionTestManager.runtimeAppRoot),
         );
 
-        Future<void> expectStaticOnlyWithWarning({
-          required String vmServiceUri,
-          String requestHost = 'localhost',
-          bool disableOriginCheck = false,
-          List<Uri> allowedOrigins = const <Uri>[],
-          bool Function(Uri uri)? vmServiceUriCheck,
-        }) async {
-          final manager = ExtensionsManager();
-          final response = await serveExtensions(
-            manager,
-            vmServiceUriOverride: vmServiceUri,
-            requestHost: requestHost,
-            disableOriginCheck: disableOriginCheck,
-            allowedOrigins: allowedOrigins,
-            vmServiceUriCheck: vmServiceUriCheck,
-          );
-          expect(response.statusCode, HttpStatus.ok);
-          _verifyAllExtensions(manager, includeRuntime: false);
-          final parsedResponse =
-              json.decode(await response.readAsString()) as Map;
-          expect(
-            parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName],
-            contains(
-              'Skipping runtime extension detection for disallowed VM service '
-              'URI ($vmServiceUri)',
-            ),
-          );
-        }
-
         for (final disallowedVmServiceUri in const [
           'ws://evil.host:8181/ws',
           'http://169.254.169.254/latest/meta-data',
@@ -328,21 +327,25 @@ void main() {
     );
 
     test(
-      'fails with server error for a disallowed non-loopback vmServiceUri when '
-      'no static extensions exist',
+      'returns 200 with a warning for a disallowed non-loopback vmServiceUri '
+      'when no static extensions exist',
       () async {
         await initializeTestDirectory(includeDependenciesWithExtensions: false);
         final response = await serveExtensions(
           extensionsManager,
           vmServiceUriOverride: proxiedVmServiceUri,
         );
-        expect(response.statusCode, HttpStatus.internalServerError);
+        expect(response.statusCode, HttpStatus.ok);
         expect(extensionsManager.devtoolsExtensions, isEmpty);
 
         final parsedResponse =
             json.decode(await response.readAsString()) as Map;
         expect(
-          parsedResponse['error'],
+          parsedResponse[ExtensionsApi.extensionsResultPropertyName],
+          isEmpty,
+        );
+        expect(
+          parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName],
           contains(
             'Skipping runtime extension detection for disallowed VM service '
             'URI ($proxiedVmServiceUri)',
@@ -388,24 +391,11 @@ void main() {
           'ws://evil.host:8181/ws',
           'http://b2607.proxy.example.com/app',
         ]) {
-          final manager = ExtensionsManager();
-          final response = await serveExtensions(
-            manager,
-            vmServiceUriOverride: disallowedUri,
+          await expectStaticOnlyWithWarning(
+            vmServiceUri: disallowedUri,
             requestHost: 'a1234.proxy.example.com',
             allowedOrigins: allowedOrigins,
             vmServiceUriCheck: allowSecureProxy,
-          );
-          expect(response.statusCode, HttpStatus.ok);
-          _verifyAllExtensions(manager, includeRuntime: false);
-          final parsedResponse =
-              json.decode(await response.readAsString()) as Map;
-          expect(
-            parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName],
-            contains(
-              'Skipping runtime extension detection for disallowed VM service '
-              'URI ($disallowedUri)',
-            ),
           );
         }
 
@@ -420,7 +410,7 @@ void main() {
             vmServiceUriOverride: invalidSchemeUri,
             requestHost: 'a1234.proxy.example.com',
             allowedOrigins: allowedOrigins,
-            vmServiceUriCheck: allowSecureProxy,
+            vmServiceUriCheck: (_) => true,
           );
           expect(
             response.statusCode,
