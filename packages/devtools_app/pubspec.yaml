@@ -133,27 +133,27 @@ flutter:
   fonts:
     - family: Roboto
       fonts:
-        - asset: fonts/Roboto/Roboto-Thin.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Thin.ttf
           weight: 100
-        - asset: fonts/Roboto/Roboto-Light.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Light.ttf
           weight: 300
-        - asset: fonts/Roboto/Roboto-Regular.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Regular.ttf
           weight: 400
-        - asset: fonts/Roboto/Roboto-Medium.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Medium.ttf
           weight: 500
-        - asset: fonts/Roboto/Roboto-Bold.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Bold.ttf
           weight: 700
-        - asset: fonts/Roboto/Roboto-Black.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Black.ttf
           weight: 900
     - family: RobotoMono
       fonts:
-        - asset: fonts/Roboto_Mono/RobotoMono-Thin.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Thin.ttf
           weight: 100
-        - asset: fonts/Roboto_Mono/RobotoMono-Light.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Light.ttf
           weight: 300
-        - asset: fonts/Roboto_Mono/RobotoMono-Regular.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Regular.ttf
           weight: 400
-        - asset: fonts/Roboto_Mono/RobotoMono-Medium.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Medium.ttf
           weight: 500
-        - asset: fonts/Roboto_Mono/RobotoMono-Bold.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Bold.ttf
           weight: 700
