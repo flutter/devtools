@@ -13,7 +13,13 @@ import 'debugger_controller.dart';
 import 'debugger_model.dart';
 
 const executableLineRadius = 1.5;
-const breakpointRadius = 6.0;
+
+/// The diameter, in logical pixels, of breakpoint markers in the code view
+/// gutter and the breakpoints list.
+///
+/// Breakpoints are drawn larger than executable-line markers so that they stand
+/// out from the other gutter markers.
+const breakpointDiameter = 11.5;
 
 class Breakpoints extends StatelessWidget {
   const Breakpoints({super.key});
@@ -74,8 +80,8 @@ class _Breakpoint extends StatelessWidget {
                   right: borderPadding * 2,
                 ),
                 child: createCircleWidget(
-                  breakpointRadius,
-                  theme.colorScheme.primary,
+                  breakpointDiameter,
+                  theme.colorScheme.error,
                 ),
               ),
               Flexible(
