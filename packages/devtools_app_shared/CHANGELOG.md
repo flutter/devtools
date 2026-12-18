@@ -27,6 +27,8 @@ BSD-style license that can be found in the LICENSE file.
 * Updates `devtools_shared` constraint to `^15.0.0`.
 * Deprecate `ServiceManager.connectedAppPackageRoot` in favor of
   `VmService.rootPackageDirectoryForMainIsolate` from `devtools_shared`.
+* Add the `showSemanticsDebugger` service extension, which shows the semantics
+  debugger of a Flutter app.
 
 ## 0.5.1
 * Add DevTools-styled text field `DevToolsTextField`.
