@@ -407,7 +407,7 @@ class DevToolsScaffoldState extends State<DevToolsScaffold>
   }
 }
 
-class KeyboardShortcuts extends StatefulWidget {
+class KeyboardShortcuts extends StatelessWidget {
   const KeyboardShortcuts({
     super.key,
     required this.keyboardShortcuts,
@@ -418,36 +418,19 @@ class KeyboardShortcuts extends StatefulWidget {
   final Widget child;
 
   @override
-  KeyboardShortcutsState createState() => KeyboardShortcutsState();
-}
-
-class KeyboardShortcutsState extends State<KeyboardShortcuts>
-    with AutoDisposeMixin {
-  late final FocusNode _focusNode;
-
-  @override
-  void initState() {
-    super.initState();
-    _focusNode = FocusNode(debugLabel: 'keyboard-shortcuts');
-    autoDisposeFocusNode(_focusNode);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (widget.keyboardShortcuts.isEmpty) {
-      return widget.child;
+    if (keyboardShortcuts.isEmpty) {
+      return child;
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => FocusScope.of(context).requestFocus(_focusNode),
-      child: FocusableActionDetector(
-        shortcuts: widget.keyboardShortcuts.shortcuts,
-        actions: widget.keyboardShortcuts.actions,
-        autofocus: true,
-        focusNode: _focusNode,
-        child: widget.child,
-      ),
+    return FocusableActionDetector(
+      shortcuts: keyboardShortcuts.shortcuts,
+      actions: keyboardShortcuts.actions,
+      autofocus: true,
+      // When a text field loses focus because the user clicked outside of it,
+      // focus moves to the nearest enclosing focus scope. This scope keeps that
+      // focus below the shortcuts, so that they keep working.
+      child: FocusScope(child: child),
     );
   }
 }
