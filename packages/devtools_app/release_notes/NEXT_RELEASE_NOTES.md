@@ -19,6 +19,7 @@ To learn more about DevTools, check out the
   [#10112](https://github.com/flutter/devtools/pull/10112)
 * Restored support for connecting to non-loopback (proxied and remote) VM service URIs while keeping scheme validation and server-side SSRF protections.
   [#10126](https://github.com/flutter/devtools/pull/10126)
+- Stopped animating screen and tab changes when reduced motion is turned on in the browser or operating system. [TODO](https://github.com/flutter/devtools/pull/TODO)
 
 ## Inspector updates
 
