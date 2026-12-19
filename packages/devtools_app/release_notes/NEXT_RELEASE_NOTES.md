@@ -34,7 +34,7 @@ TODO: Remove this section if there are not any updates.
 
 ## Memory updates
 
-- Made the GC statistics and allocation profile tables in the Profile Memory tab scroll horizontally together, so their columns stay lined up. [TODO](https://github.com/flutter/devtools/pull/TODO)
+- Made the GC statistics and allocation profile tables in the Profile Memory tab scroll horizontally together, so their columns stay lined up. [#10134](https://github.com/flutter/devtools/pull/10134)
 
 ## Debugger updates
 
