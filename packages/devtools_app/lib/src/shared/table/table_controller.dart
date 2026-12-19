@@ -13,6 +13,7 @@ import 'package:devtools_app_shared/utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../primitives/flutter_widgets/linked_scroll_controller.dart';
 import '../primitives/trees.dart';
 import '../primitives/utils.dart';
 import 'column_widths.dart';
@@ -36,6 +37,7 @@ class FlatTableController<T> extends TableControllerBase<T> {
     super.secondarySortColumn,
     super.columnGroups,
     super.includeColumnGroupHeaders,
+    super.horizontalScrollControllerGroup,
     this.pinBehavior = FlatTablePinBehavior.none,
     this.sizeColumnsToFit = true,
     this.sortOriginalData = false,
@@ -245,6 +247,7 @@ abstract class TableControllerBase<T> extends DisposableController {
     required this.defaultSortDirection,
     this.secondarySortColumn,
     this.includeColumnGroupHeaders = true,
+    this.horizontalScrollControllerGroup,
   });
 
   final List<ColumnData<T>> columns;
@@ -279,11 +282,20 @@ abstract class TableControllerBase<T> extends DisposableController {
 
   ScrollController? horizontalScrollController;
 
+  /// When non-null, the horizontal scroll controller for this table is created
+  /// from this group, so that the table scrolls horizontally together with the
+  /// other scrollables in the group.
+  ///
+  /// The controller is removed from the group when it is disposed in
+  /// [dispose].
+  final LinkedScrollControllerGroup? horizontalScrollControllerGroup;
+
   void initScrollController([double initialScrollOffset = 0.0]) {
     verticalScrollController = ScrollController(
       initialScrollOffset: initialScrollOffset,
     );
-    horizontalScrollController = ScrollController();
+    horizontalScrollController =
+        horizontalScrollControllerGroup?.addAndGet() ?? ScrollController();
   }
 
   void storeScrollPosition() {

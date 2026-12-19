@@ -373,5 +373,84 @@ void main() {
       final pinnedData = state.tableController.pinnedData;
       expect(pinnedData.any((record) => record.userPinned), isTrue);
     });
+
+    // Narrow enough that both tables scroll horizontally.
+    const narrowWindowSize = Size(1000.0, 1200.0);
+
+    testWidgetsWithWindowSize(
+      'GC statistics and allocation profile tables scroll horizontally together',
+      narrowWindowSize,
+      (WidgetTester tester) async {
+        await scene.pump(tester);
+
+        final allocationProfileController = scene.controller.profile!;
+        // Start with Advanced Developer Mode off, so that turning it on below
+        // changes the columns of the allocation profile table.
+        preferences.toggleAdvancedDeveloperMode(false);
+        await navigateToAllocationProfile(tester, allocationProfileController);
+        preferences.toggleAdvancedDeveloperMode(true);
+        await tester.pumpAndSettle();
+
+        Future<void> scrollHorizontally<T>(double delta) async {
+          await tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: tester.getCenter(find.byType(FlatTable<T>)),
+              scrollDelta: Offset(delta, 0),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        ScrollPosition horizontalPosition<T>() {
+          final scrollView = tester.widget<SingleChildScrollView>(
+            find.descendant(
+              of: find.byType(FlatTable<T>),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is SingleChildScrollView &&
+                    widget.scrollDirection == Axis.horizontal,
+              ),
+            ),
+          );
+          return scrollView.controller!.position;
+        }
+
+        final gcStatsPosition = horizontalPosition<AdaptedProfile>();
+        final allocationsPosition = horizontalPosition<ProfileRecord>();
+        expect(gcStatsPosition.maxScrollExtent, greaterThan(0));
+        // The tables are the same width, so neither one scrolls past its end.
+        expect(
+          allocationsPosition.maxScrollExtent,
+          gcStatsPosition.maxScrollExtent,
+        );
+        expect(gcStatsPosition.pixels, 0);
+        expect(allocationsPosition.pixels, 0);
+
+        // Scrolling the GC statistics table scrolls the allocation profile
+        // table by the same amount.
+        await scrollHorizontally<AdaptedProfile>(200);
+        expect(gcStatsPosition.pixels, greaterThan(0));
+        expect(allocationsPosition.pixels, gcStatsPosition.pixels);
+
+        // And the other way around.
+        final offsetBeforeScrollingBack = allocationsPosition.pixels;
+        await scrollHorizontally<ProfileRecord>(-100);
+        expect(allocationsPosition.pixels, lessThan(offsetBeforeScrollingBack));
+        expect(gcStatsPosition.pixels, allocationsPosition.pixels);
+
+        // The tables stay the same width when the window is resized.
+        for (final width in [900.0, 1100.0]) {
+          await tester.binding.setSurfaceSize(Size(width, 1200.0));
+          tester.view.physicalSize = Size(width, 1200.0);
+          // Wait for the debounced column resizing.
+          await tester.pump(const Duration(seconds: 1));
+          await tester.pumpAndSettle();
+          expect(
+            allocationsPosition.maxScrollExtent,
+            gcStatsPosition.maxScrollExtent,
+          );
+        }
+      },
+    );
   });
 }

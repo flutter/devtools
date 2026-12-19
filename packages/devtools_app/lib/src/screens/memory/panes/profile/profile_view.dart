@@ -11,8 +11,10 @@ import '../../../../shared/analytics/constants.dart' as gac;
 import '../../../../shared/globals.dart';
 import '../../../../shared/memory/gc_stats.dart';
 import '../../../../shared/primitives/byte_utils.dart';
+import '../../../../shared/primitives/flutter_widgets/linked_scroll_controller.dart';
 import '../../../../shared/primitives/simple_items.dart';
 import '../../../../shared/primitives/utils.dart';
+import '../../../../shared/table/column_widths.dart';
 import '../../../../shared/table/table.dart';
 import '../../../../shared/table/table_controller.dart';
 import '../../../../shared/table/table_data.dart';
@@ -33,6 +35,25 @@ import 'profile_pane_controller.dart';
 /// instances, memory).
 const _defaultNumberFieldWidth = 80.0;
 
+/// The width of the pin column in the allocation profile table.
+const _pinColumnWidth = 10.0;
+
+/// The minimum width of the first column of the GC statistics table.
+const _gcHeapNameColumnMinWidth = 200.0;
+
+/// The minimum width of the class name column in the allocation profile table.
+///
+/// The GC statistics table is shown above the allocation profile table, and the
+/// two tables scroll horizontally together. Their numeric columns have the same
+/// widths, so the tables line up when the first column of the GC statistics
+/// table is as wide as the pin column, the column group spacer and the class
+/// name column of the allocation profile table together. Both of these first
+/// columns are the only variable width columns of their tables, so they grow
+/// and shrink by the same amount with the window, and these minimum widths keep
+/// them lined up when the window is narrow.
+const _classNameColumnMinWidth =
+    _gcHeapNameColumnMinWidth - _pinColumnWidth - columnGroupSpacingWithPadding;
+
 @visibleForTesting
 const allocationProfilePinButtonKey = Key('allocation-profile-pin-button');
 
@@ -42,7 +63,7 @@ class _PinColumn extends ColumnData<ProfileRecord>
     : super(
         '',
         titleTooltip: 'Pin class to the top of the table',
-        fixedWidthPx: 10.0,
+        fixedWidthPx: _pinColumnWidth,
         alignment: ColumnAlignment.center,
       );
 
@@ -123,7 +144,8 @@ class _FieldClassNameColumn extends ColumnData<ProfileRecord>
     implements
         ColumnRenderer<ProfileRecord>,
         ColumnHeaderRenderer<ProfileRecord> {
-  const _FieldClassNameColumn(this.classFilterData) : super.wide('Class');
+  const _FieldClassNameColumn(this.classFilterData)
+    : super.wide('Class', minWidthPx: _classNameColumnMinWidth);
 
   @override
   String? getValue(ProfileRecord dataObject) => dataObject.heapClass.className;
@@ -333,7 +355,8 @@ abstract class _GCHeapStatsColumn extends ColumnData<AdaptedProfile> {
 }
 
 class _GCHeapNameColumn extends ColumnData<AdaptedProfile> {
-  const _GCHeapNameColumn() : super('', fixedWidthPx: 200);
+  const _GCHeapNameColumn()
+    : super.wide('', minWidthPx: _gcHeapNameColumnMinWidth);
 
   @override
   String? getValue(AdaptedProfile dataObject) {
@@ -441,7 +464,10 @@ class _GCLatencyColumn extends _GCHeapStatsColumn {
 }
 
 class _GCStatsTable extends StatelessWidget {
-  const _GCStatsTable({required this.controller});
+  const _GCStatsTable({
+    required this.controller,
+    required this.horizontalScrollControllerGroup,
+  });
 
   static final _columnGroup = [
     ColumnGroup.fromText(title: '', range: const Range(0, 1)),
@@ -475,6 +501,9 @@ class _GCStatsTable extends StatelessWidget {
 
   final ProfilePaneController controller;
 
+  /// Keeps this table horizontally in sync with the allocation profile table.
+  final LinkedScrollControllerGroup horizontalScrollControllerGroup;
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<AdaptedProfile?>(
@@ -492,7 +521,7 @@ class _GCStatsTable extends StatelessWidget {
             columns: _columns,
             defaultSortColumn: _columns.first,
             defaultSortDirection: SortDirection.ascending,
-            sizeColumnsToFit: false,
+            horizontalScrollControllerGroup: horizontalScrollControllerGroup,
           ),
         );
       },
@@ -516,6 +545,10 @@ class AllocationProfileTableView extends StatefulWidget {
 class AllocationProfileTableViewState
     extends State<AllocationProfileTableView> {
   static const _scrollbarHeight = 10.0;
+
+  /// Links the horizontal scrolling of the GC statistics table and the
+  /// allocation profile table, which are shown one above the other.
+  final _horizontalScrollControllerGroup = LinkedScrollControllerGroup();
 
   @override
   void initState() {
@@ -554,23 +587,38 @@ class AllocationProfileTableViewState
                       defaultRowHeight +
                       defaultHeaderHeight * 2 +
                       _scrollbarHeight,
-                  child: _GCStatsTable(controller: widget.controller),
+                  child: _GCStatsTable(
+                    controller: widget.controller,
+                    horizontalScrollControllerGroup:
+                        _horizontalScrollControllerGroup,
+                  ),
                 ),
                 const ThickDivider(),
               ],
             );
           },
         ),
-        Expanded(child: _AllocationProfileTable(controller: widget.controller)),
+        Expanded(
+          child: _AllocationProfileTable(
+            controller: widget.controller,
+            horizontalScrollControllerGroup: _horizontalScrollControllerGroup,
+          ),
+        ),
       ],
     );
   }
 }
 
 class _AllocationProfileTable extends StatefulWidget {
-  const _AllocationProfileTable({required this.controller});
+  const _AllocationProfileTable({
+    required this.controller,
+    required this.horizontalScrollControllerGroup,
+  });
 
   final ProfilePaneController controller;
+
+  /// Keeps this table horizontally in sync with the GC statistics table.
+  final LinkedScrollControllerGroup horizontalScrollControllerGroup;
 
   @override
   State<_AllocationProfileTable> createState() =>
@@ -675,6 +723,8 @@ class _AllocationProfileTableState extends State<_AllocationProfileTable> {
               pinBehavior: FlatTablePinBehavior.pinOriginalToTop,
               includeColumnGroupHeaders: false,
               selectionNotifier: widget.controller.selection,
+              horizontalScrollControllerGroup:
+                  widget.horizontalScrollControllerGroup,
             );
           },
         );
