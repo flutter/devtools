@@ -20,6 +20,10 @@ To learn more about DevTools, check out the
 * Restored support for connecting to non-loopback (proxied and remote) VM service URIs while keeping scheme validation and server-side SSRF protections.
   [#10126](https://github.com/flutter/devtools/pull/10126)
 
+* Fixed an issue where Dart and Flutter web apps compiled with WebAssembly
+  (Wasm) or modern web libraries (such as `package:web`) were not recognized as
+  web applications. [#10045](https://github.com/flutter/devtools/pull/10045)
+
 ## Inspector updates
 
 TODO: Remove this section if there are not any updates.
