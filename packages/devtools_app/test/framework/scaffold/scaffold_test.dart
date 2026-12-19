@@ -206,6 +206,60 @@ void main() {
     expect(find.byKey(_k2), findsNothing);
   });
 
+  testWidgets('changes screens without an animation when animations are '
+      'disabled', (WidgetTester tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    await tester.pumpWidget(
+      wrapScaffold(
+        DevToolsScaffold(
+          page: _screen1.screenId,
+          screens: const [_screen1, _screen2],
+        ),
+      ),
+    );
+    expect(find.byKey(_k1), findsOneWidget);
+
+    // The new screen is shown in the next frame, without an animation.
+    await tester.tap(find.byKey(_t2));
+    await tester.pump();
+    expect(find.byKey(_k1), findsNothing);
+    expect(find.byKey(_k2), findsOneWidget);
+  });
+
+  testWidgets('keeps the selected screen when animations are disabled while '
+      'it is shown', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      wrapScaffold(
+        DevToolsScaffold(
+          page: _screen1.screenId,
+          screens: const [_screen1, _screen2],
+        ),
+      ),
+    );
+
+    // Tab changes are animated by default.
+    await tester.tap(find.byKey(_t2));
+    await tester.pump();
+    expect(find.byKey(_k1), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_k1), findsNothing);
+    expect(find.byKey(_k2), findsOneWidget);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    expect(find.byKey(_k2), findsOneWidget);
+
+    await tester.tap(find.byKey(_t1));
+    await tester.pump();
+    expect(find.byKey(_k1), findsOneWidget);
+    expect(find.byKey(_k2), findsNothing);
+  });
+
   testWidgets('displays the requested initial page', (
     WidgetTester tester,
   ) async {
