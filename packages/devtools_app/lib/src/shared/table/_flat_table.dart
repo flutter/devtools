@@ -77,6 +77,7 @@ class FlatTable<T> extends StatefulWidget {
     this.headerColor,
     this.fillWithEmptyRows = false,
     this.enableHoverHandling = false,
+    this.horizontalScrollControllerGroup,
     ValueNotifier<T?>? selectionNotifier,
   }) : selectionNotifier = selectionNotifier ?? ValueNotifier<T?>(null);
 
@@ -126,6 +127,14 @@ class FlatTable<T> extends StatefulWidget {
 
   /// Whether to enable hover handling.
   final bool enableHoverHandling;
+
+  /// When non-null, this table scrolls horizontally together with the other
+  /// scrollables whose controllers come from the same group.
+  ///
+  /// Use this for tables that are shown one above the other and should stay
+  /// horizontally aligned. The group is owned by the caller, and should not
+  /// change for the lifetime of this table.
+  final LinkedScrollControllerGroup? horizontalScrollControllerGroup;
 
   /// Data set to show as rows in this table.
   final List<T> data;
@@ -259,6 +268,7 @@ class FlatTableState<T> extends State<FlatTable<T>> with AutoDisposeMixin {
         sizeColumnsToFit: widget.sizeColumnsToFit,
         sortOriginalData: widget.sortOriginalData,
         onDataSorted: widget.onDataSorted,
+        horizontalScrollControllerGroup: widget.horizontalScrollControllerGroup,
       );
     }
 

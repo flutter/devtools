@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart' hide TableRow;
 
 import '../primitives/collapsible_mixin.dart';
 import '../primitives/extent_delegate_list.dart';
+import '../primitives/flutter_widgets/linked_scroll_controller.dart';
 import '../primitives/trees.dart';
 import '../primitives/utils.dart';
 import '../ui/common_widgets.dart';
