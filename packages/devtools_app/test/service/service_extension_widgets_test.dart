@@ -20,6 +20,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mockito/mockito.dart';
+import 'package:vm_service/vm_service.dart';
 
 void main() {
   late MockServiceConnectionManager mockServiceConnection;
@@ -312,6 +313,42 @@ void main() {
     ) async {
       await pumpDropdown(tester);
       expect(find.byKey(PlatformOverrideDropdown.dropdownKey), findsNothing);
+    });
+
+    testWidgets('updates after hot restart', (WidgetTester tester) async {
+      fakeExtensionManager.extensionValueOnDevice = {
+        platformExtension: 'android',
+      };
+      await fakeExtensionManager.fakeAddServiceExtension(platformExtension);
+      await pumpDropdown(tester);
+      expect(find.text('Android'), findsOneWidget);
+
+      // Simulate hot restart: the main isolate exits and the service extension
+      // manager clears its notifier maps.
+      final fakeIsolateManager =
+          mockServiceManager.isolateManager as FakeIsolateManager;
+      fakeExtensionManager.fakeMainIsolateClosed();
+      fakeIsolateManager.setMainIsolate(null);
+      await tester.pumpAndSettle();
+      expect(find.byKey(PlatformOverrideDropdown.dropdownKey), findsNothing);
+
+      // Simulate the restarted isolate registering the extension again.
+      await fakeExtensionManager.fakeFrame();
+      await fakeExtensionManager.fakeAddServiceExtension(platformExtension);
+      fakeIsolateManager.setMainIsolate(
+        IsolateRef(id: 'restarted_isolate', name: 'main'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(PlatformOverrideDropdown.dropdownKey), findsOneWidget);
+      expect(find.text('Android'), findsOneWidget);
+
+      // Verify the dropdown still updates when the extension state changes.
+      fakeExtensionManager.fakeServiceExtensionStateChanged(
+        platformExtension,
+        'iOS',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('iOS'), findsOneWidget);
     });
   });
 }

@@ -1223,44 +1223,73 @@ class TogglePlatformSelector extends ServiceExtensionSelector {
 ///
 /// Hidden when the connected app does not expose the service extension, for
 /// example when it runs in profile or release mode.
-class PlatformOverrideDropdown extends StatelessWidget {
+class PlatformOverrideDropdown extends StatefulWidget {
   const PlatformOverrideDropdown({super.key});
 
   @visibleForTesting
   static const dropdownKey = Key('PlatformOverrideDropdown DropdownButton');
 
+  @override
+  State<PlatformOverrideDropdown> createState() =>
+      _PlatformOverrideDropdownState();
+}
+
+class _PlatformOverrideDropdownState extends State<PlatformOverrideDropdown>
+    with
+        AutoDisposeMixin<PlatformOverrideDropdown>,
+        MainIsolateChangeMixin<PlatformOverrideDropdown> {
   static const _fuchsia = 'fuchsia';
 
+  late bool _available;
+  String? _current;
+
   @override
-  Widget build(BuildContext context) {
+  void initState() {
+    super.initState();
+    _initExtensionState();
+  }
+
+  @override
+  void _onMainIsolateChanged() => _initExtensionState();
+
+  void _initExtensionState() {
     final extensionManager =
         serviceConnection.serviceManager.serviceExtensionManager;
     final extensionName = togglePlatformMode.extension;
-    return MultiValueListenableBuilder(
-      listenables: [
-        extensionManager.hasServiceExtension(extensionName),
-        extensionManager.getServiceExtensionState(extensionName),
+
+    final available = extensionManager.hasServiceExtension(extensionName);
+    _available = available.value;
+    addAutoDisposeListener(available, () {
+      setState(() {
+        _available = available.value;
+      });
+    });
+
+    final state = extensionManager.getServiceExtensionState(extensionName);
+    // The value is null until DevTools has read it from the app.
+    _current = state.value.value as String?;
+    addAutoDisposeListener(state, () {
+      setState(() {
+        _current = state.value.value as String?;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_available) return const SizedBox.shrink();
+    return AnalyticsDropDownButton<String>(
+      key: PlatformOverrideDropdown.dropdownKey,
+      gaScreen: gac.inspector,
+      gaDropDownId: gac.togglePlatform,
+      message: togglePlatformMode.tooltip,
+      isDense: true,
+      value: _current,
+      items: [
+        for (final platform in _platformsToShow(_current))
+          _buildMenuItem(platform),
       ],
-      builder: (context, values, _) {
-        final available = values[0] as bool;
-        if (!available) return const SizedBox.shrink();
-        final state = values[1] as ServiceExtensionState;
-        // The value is null until DevTools has read it from the app.
-        final current = state.value as String?;
-        return AnalyticsDropDownButton<String>(
-          key: dropdownKey,
-          gaScreen: gac.inspector,
-          gaDropDownId: gac.togglePlatform,
-          message: togglePlatformMode.tooltip,
-          isDense: true,
-          value: current,
-          items: [
-            for (final platform in _platformsToShow(current))
-              _buildMenuItem(platform),
-          ],
-          onChanged: _onPlatformChanged,
-        );
-      },
+      onChanged: _onPlatformChanged,
     );
   }
 
