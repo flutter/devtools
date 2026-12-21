@@ -37,6 +37,14 @@ class ExtensionState {
   final ToggleableServiceExtensionDescription description;
   bool isSelected = false;
   bool isAvailable = false;
+
+  /// Whether a request to toggle this extension has been sent to the connected
+  /// app and is still waiting for a response.
+  ///
+  /// The extension state is only updated once the app responds, so presses
+  /// made while a request is pending are ignored. Otherwise each press would
+  /// read the stale state and send the same request again.
+  bool isPending = false;
 }
 
 /// Group of buttons where each button toggles the state of a VMService
@@ -150,31 +158,52 @@ class _ServiceExtensionButtonGroupState
 
   void _onPressed(int index) {
     final extensionState = _extensionStates[index];
+    if (extensionState.isPending) return;
     if (extensionState.isAvailable) {
-      setState(() {
-        final gaScreenName = extensionState.description.gaScreenName;
-        final gaItem = extensionState.description.gaItem;
-        if (gaScreenName != null && gaItem != null) {
-          ga.select(gaScreenName, gaItem);
-        }
-
-        final wasSelected = extensionState.isSelected;
-
-        unawaited(
-          serviceConnection.serviceManager.serviceExtensionManager
-              .setServiceExtensionState(
-                extensionState.description.extension,
-                enabled: !wasSelected,
-                value: wasSelected
-                    ? extensionState.description.disabledValue
-                    : extensionState.description.enabledValue,
-              ),
-        );
-      });
+      final gaScreenName = extensionState.description.gaScreenName;
+      final gaItem = extensionState.description.gaItem;
+      if (gaScreenName != null && gaItem != null) {
+        ga.select(gaScreenName, gaItem);
+      }
+      unawaited(_toggleExtension(extensionState));
     } else {
       // TODO(jacobr): display a toast warning that the extension is
       // not available. That could happen as entire groups have to
       // be enabled or disabled at a time.
+    }
+  }
+
+  /// Toggles the extension for [extensionState] and marks it as pending until
+  /// the connected app responds.
+  ///
+  /// The response can take a long time, for example when the app is paused or
+  /// throttled by the OS, so the button stays disabled until it arrives.
+  Future<void> _toggleExtension(ExtensionState extensionState) async {
+    final description = extensionState.description;
+    final wasSelected = extensionState.isSelected;
+    setState(() {
+      extensionState.isPending = true;
+    });
+    try {
+      await serviceConnection.serviceManager.serviceExtensionManager
+          .setServiceExtensionState(
+            description.extension,
+            enabled: !wasSelected,
+            value: wasSelected
+                ? description.disabledValue
+                : description.enabledValue,
+          );
+    } catch (e, st) {
+      _log.info(e, e, st);
+    } finally {
+      // If the main isolate changed while the request was pending,
+      // [extensionState] is no longer part of [_extensionStates] and clearing
+      // its flag has no effect.
+      if (mounted) {
+        setState(() {
+          extensionState.isPending = false;
+        });
+      }
     }
   }
 }
@@ -452,13 +481,13 @@ class _ServiceExtensionToggleState extends State<_ServiceExtensionToggle>
     return ServiceExtensionTooltip(
       description: widget.service,
       child: InkWell(
-        onTap: _onClick,
+        onTap: disabled ? null : _onClick,
         child: Row(
           children: <Widget>[
             DevToolsSwitch(
               padding: const EdgeInsets.only(right: denseSpacing),
               value: value,
-              onChanged: _onClick,
+              onChanged: disabled ? null : _onClick,
             ),
             Text(widget.service.title),
           ],
@@ -468,6 +497,10 @@ class _ServiceExtensionToggleState extends State<_ServiceExtensionToggle>
   }
 
   void _onClick([_]) {
+    // Ignore clicks while a previous request is pending. Flipping [value] here
+    // would leave the switch out of sync with the extension state, because
+    // [invokeAndCatchErrors] drops the request while [disabled] is true.
+    if (disabled) return;
     setState(() {
       value = !value;
     });
@@ -592,7 +625,9 @@ class _ServiceExtensionCheckboxState extends State<ServiceExtensionCheckbox>
                     : null,
                 tooltip: widget.serviceExtension.tooltip,
                 onChanged: _onChanged,
-                enabled: available,
+                // Disabled while a request is pending so the checkbox can't
+                // be toggled again before the connected app responds.
+                enabled: available && !disabled,
                 gaScreen: widget.serviceExtension.gaScreenName,
                 gaItem: widget.serviceExtension.gaItem,
               ),
@@ -1080,7 +1115,9 @@ class ServiceExtensionIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = extensionState.isSelected
+    final color = extensionState.isPending
+        ? theme.colorScheme.subtleTextColor
+        : extensionState.isSelected
         ? theme.colorScheme.primary
         : theme.colorScheme.onSurface;
     final description = extensionState.description;
