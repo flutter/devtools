@@ -32,10 +32,7 @@ const dartJsInteropLibraryUri = 'dart:js_interop';
 ///
 /// [dartHtmlLibraryUri] is kept so older apps (including google3) are still
 /// detected.
-const dartWebLibraryUris = [
-  dartHtmlLibraryUri,
-  dartJsInteropLibraryUri,
-];
+const dartWebLibraryUris = [dartHtmlLibraryUri, dartJsInteropLibraryUri];
 
 // TODO(https://github.com/flutter/devtools/issues/6239): try to remove this.
 @sealed
