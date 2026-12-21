@@ -1,8 +1,19 @@
 <!--
-Copyright 2025 The Flutter Authors
-Use of this source code is governed by a BSD-style license that can be
-found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+Copyright (c) 2025, the Dart project authors.  Please see the AUTHORS file
+for details. All rights reserved. Use of this source code is governed by a
+BSD-style license that can be found in the LICENSE file.
 -->
+# 15.1.0-wip
+
+* Add `isLoopbackUri` and an optional `uriCheck` predicate (defaulting to
+  `isLoopbackUri`) to `normalizeVmServiceUri`, and reject URIs containing
+  `userInfo` or empty hosts.
+* Add an optional `vmServiceUriCheck` predicate to `ServerApi.handle` to permit
+  additional outbound VM service targets alongside loopback URIs without
+  weakening incoming `Host`/`Origin` validation, and record a warning instead of
+  returning `400 Bad Request` in `api/serveAvailableExtensions` when a valid VM
+  service URI is disallowed so static extensions can still be served.
+
 # 15.0.0
 
 * **Breaking change:** Require `POST` (with `devToolsRequestHeader`) or `OPTIONS`

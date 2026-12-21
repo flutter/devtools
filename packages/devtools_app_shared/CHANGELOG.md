@@ -1,9 +1,15 @@
 <!--
-Copyright 2025 The Flutter Authors
-Use of this source code is governed by a BSD-style license that can be
-found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+Copyright (c) 2025, the Dart project authors.  Please see the AUTHORS file
+for details. All rights reserved. Use of this source code is governed by a
+BSD-style license that can be found in the LICENSE file.
 -->
-## 0.5.2-wip
+## 0.6.0
+* **Breaking change:** Migrated from `package:flutter/material.dart` to
+  `package:material_ui/material_ui.dart` (`material_ui: ^1.4.0`). Shared widgets
+  and themes now use Material types and inherited widgets from
+  `package:material_ui` (for example, `Theme.of`, `TextTheme.of`, and
+  `OutlinedBorder`); consumers must also migrate from
+  `package:flutter/material.dart` to `package:material_ui/material_ui.dart`.
 * Removed redundant argument values.
 * Fix `forEachIsolateHelper` to rethrow isolate callback exceptions directly
   using `Future.wait` instead of wrapping them in a `ParallelWaitError`.
