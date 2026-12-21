@@ -267,8 +267,14 @@ class DartObjectNode extends TreeNode<DartObjectNode> {
 
     if (isRootForReferences(ref)) return true;
 
-    if (treeInitializeComplete || children.isNotEmpty || childCount > 0) {
-      return children.isNotEmpty || childCount > 0;
+    // For a String, the VM service reports the number of code units as the
+    // instance length, so a non-zero [childCount] does not mean the String has
+    // child nodes to expand into.
+    final hasChildNodes =
+        children.isNotEmpty ||
+        (childCount > 0 && instanceRef?.kind != InstanceKind.kString);
+    if (treeInitializeComplete || hasChildNodes) {
+      return hasChildNodes;
     }
     final diagnostic = theRef?.diagnostic;
     if (diagnostic != null &&
