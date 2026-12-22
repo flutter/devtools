@@ -1,6 +1,6 @@
-// Copyright 2020 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2020, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:io';
 
@@ -24,7 +24,6 @@ import 'commands/presubmit.dart';
 import 'commands/pub_get.dart';
 import 'commands/release_helper.dart';
 import 'commands/repo_check.dart';
-import 'commands/rollback.dart';
 import 'commands/update_dart_sdk_deps.dart';
 import 'commands/update_version.dart';
 
@@ -47,7 +46,6 @@ class DevToolsCommandRunner extends CommandRunner {
     addCommand(ReleaseHelperCommand());
     addCommand(ReleaseNotesCommand());
     addCommand(RepoCheckCommand());
-    addCommand(RollbackCommand());
     addCommand(RunCommand());
     addCommand(ServeCommand());
     addCommand(SyncCommand());

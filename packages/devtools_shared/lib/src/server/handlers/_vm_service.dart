@@ -1,6 +1,6 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 part of '../server_api.dart';
 
@@ -42,7 +42,10 @@ extension VmServiceHandler on Never {
     String vmServiceUriAsString,
     Uri rootPackageUri,
   ) {
-    final normalizedUri = normalizeVmServiceUri(vmServiceUriAsString);
+    final normalizedUri = normalizeVmServiceUri(
+      vmServiceUriAsString,
+      uriCheck: (_) => true,
+    );
     if (normalizedUri == null) {
       throw ArgumentError.value(
         vmServiceUriAsString,
@@ -193,6 +196,10 @@ extension VmServiceHandler on Never {
   /// [detectRootPackageForVmService], and updates DTD's IDE workspace roots via
   /// [updateDtdWorkspaceRoots].
   ///
+  /// [vmServiceUriCheck] controls which VM service URIs the server is
+  /// permitted to register with DTD and connect to when resolving package
+  /// roots, defaulting to [isLoopbackUri] to prevent SSRF.
+  ///
   /// Returns a [ServerApi.success] no-op response via [api] if [dtd] is
   /// unavailable or has no secret, [ServerApi.badRequest] if required
   /// parameters are missing or invalid, or [ServerApi.serverError] if package
@@ -200,8 +207,9 @@ extension VmServiceHandler on Never {
   static Future<shelf.Response> handleNotifyForVmServiceConnection(
     ServerApi api,
     Map<String, String> queryParams,
-    DtdInfo? dtd,
-  ) async {
+    DtdInfo? dtd, {
+    bool Function(Uri uri) vmServiceUriCheck = isLoopbackUri,
+  }) async {
     final missingRequiredParams = ServerApi._checkRequiredParameters(
       const [apiParameterValueKey, apiParameterVmServiceConnected],
       queryParams: queryParams,
@@ -231,7 +239,12 @@ extension VmServiceHandler on Never {
     }
 
     final vmServiceUriAsString = queryParams[apiParameterValueKey]!;
-    final vmServiceUri = normalizeVmServiceUri(vmServiceUriAsString);
+    // Enforce the server's URI policy before registering the URI with DTD or
+    // opening an outbound VM service connection to detect package roots.
+    final vmServiceUri = normalizeVmServiceUri(
+      vmServiceUriAsString,
+      uriCheck: vmServiceUriCheck,
+    );
     if (vmServiceUri == null) {
       return api.badRequest(
         'Cannot normalize VM service URI: $vmServiceUriAsString',

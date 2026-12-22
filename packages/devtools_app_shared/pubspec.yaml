@@ -1,9 +1,9 @@
-# Copyright 2025 The Flutter Authors
-# Use of this source code is governed by a BSD-style license that can be
-# found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+# Copyright (c) 2025, the Dart project authors.  Please see the AUTHORS file
+# for details. All rights reserved. Use of this source code is governed by a
+# BSD-style license that can be found in the LICENSE file.
 name: devtools_app_shared
 description: Package of Dart & Flutter structures shared between devtools_app and devtools extensions.
-version: 0.5.2-wip
+version: 0.6.1-wip
 repository: https://github.com/flutter/devtools/tree/master/packages/devtools_app_shared
 
 environment:
@@ -15,7 +15,7 @@ resolution: workspace
 dependencies:
   collection: ^1.15.0
   dds_service_extensions: ^2.0.0
-  devtools_shared: ^14.0.1
+  devtools_shared: ^15.0.0
   dtd: ^4.0.0
   flutter:
     sdk: flutter
@@ -37,27 +37,27 @@ flutter:
   fonts:
     - family: Roboto
       fonts:
-        - asset: fonts/Roboto/Roboto-Thin.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Thin.ttf
           weight: 100
-        - asset: fonts/Roboto/Roboto-Light.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Light.ttf
           weight: 300
-        - asset: fonts/Roboto/Roboto-Regular.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Regular.ttf
           weight: 400
-        - asset: fonts/Roboto/Roboto-Medium.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Medium.ttf
           weight: 500
-        - asset: fonts/Roboto/Roboto-Bold.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Bold.ttf
           weight: 700
-        - asset: fonts/Roboto/Roboto-Black.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto/Roboto-Black.ttf
           weight: 900
     - family: RobotoMono
       fonts:
-        - asset: fonts/Roboto_Mono/RobotoMono-Thin.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Thin.ttf
           weight: 100
-        - asset: fonts/Roboto_Mono/RobotoMono-Light.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Light.ttf
           weight: 300
-        - asset: fonts/Roboto_Mono/RobotoMono-Regular.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Regular.ttf
           weight: 400
-        - asset: fonts/Roboto_Mono/RobotoMono-Medium.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Medium.ttf
           weight: 500
-        - asset: fonts/Roboto_Mono/RobotoMono-Bold.ttf
+        - asset: packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Bold.ttf
           weight: 700

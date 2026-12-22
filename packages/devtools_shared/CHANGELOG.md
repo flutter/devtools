@@ -1,18 +1,39 @@
 <!--
-Copyright 2025 The Flutter Authors
-Use of this source code is governed by a BSD-style license that can be
-found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+Copyright (c) 2025, the Dart project authors.  Please see the AUTHORS file
+for details. All rights reserved. Use of this source code is governed by a
+BSD-style license that can be found in the LICENSE file.
 -->
-# 14.0.1
+# 15.1.0-wip
 
-* Track providing package name for DevTools extensions to isolate extension enablement,
-  deduplication, and asset loading.
-* Validated `DevToolsExtensionConfig.version` as a semantic version and used a collision-free
-  delimiter in `DevToolsExtensionConfig.identifier`.
+* Add `isLoopbackUri` and an optional `uriCheck` predicate (defaulting to
+  `isLoopbackUri`) to `normalizeVmServiceUri`, and reject URIs containing
+  `userInfo` or empty hosts.
+* Add an optional `vmServiceUriCheck` predicate to `ServerApi.handle` to permit
+  additional outbound VM service targets alongside loopback URIs without
+  weakening incoming `Host`/`Origin` validation, and record a warning instead of
+  returning `400 Bad Request` in `api/serveAvailableExtensions` when a valid VM
+  service URI is disallowed so static extensions can still be served.
+
+# 15.0.0
+
+* **Breaking change:** Require `POST` (with `devToolsRequestHeader`) or `OPTIONS`
+  CORS preflight requests and validate `Host`, `Origin`, and `Sec-Fetch-Site`
+  headers in `ServerApi.handle` to prevent cross-site and DNS rebinding requests,
+  with optional `disableOriginCheck` and `allowedOrigins` parameters.
+* **Breaking change:** Restrict `normalizeVmServiceUri` to allowed VM service
+  schemes (`http`, `https`, `ws`, `wss`, `sse`, `sses`) and loopback hosts
+  (`localhost`, `127.0.0.0/8`, `::1`).
+* **Breaking change:** Track providing package name for DevTools extensions
+  (requiring `packageName` in `DevToolsExtensionConfig.parse`) to isolate
+  extension enablement, deduplication, and asset loading.
+* **Breaking change:** Validate `DevToolsExtensionConfig.version` as a semantic
+  version and use a collision-free delimiter in
+  `DevToolsExtensionConfig.identifier`.
 * Validate `rootPath`, `buildVariant`, `configuration`, and `target` parameters in
   `DeeplinkManager`.
-* Add `UniversalLinkSettings.fromErrorJson`, `UniversalLinkSettings.error`, and
-  `UniversalLinkSettings.error` getter to surface iOS universal link settings errors.
+* Add `UniversalLinkSettings.fromErrorJson` and `UniversalLinkSettings.error`
+  factory constructors, and the `UniversalLinkSettings.error` getter, to surface
+  iOS universal link settings errors.
 * `DeeplinkManager` now builds the environment for the `flutter` processes it
   starts with `getEnvironment()` from `package:unified_analytics`, so
   `DASH__TOOL` passes on this process's root tool. A known `ide` still overrides
@@ -21,10 +42,6 @@ found in the LICENSE file or at https://developers.google.com/open-source/licens
   `DASH__SUPPRESS_ANALYTICS=true` is now passed on instead of being reset to
   `false`.
 * Require `package:unified_analytics` `^8.4.0`.
-* Require `POST` (with `devToolsRequestHeader`) or `OPTIONS` CORS preflight
-  requests and validate `Host`, `Origin`, and `Sec-Fetch-Site` headers in
-  `ServerApi.handle` to prevent cross-site and DNS rebinding requests, with
-  optional `disableOriginCheck` and `allowedOrigins` parameters.
 * Add `devToolsRequestHeader` constant (`X-DevTools-Request`).
 * Reject `file://` URIs with non-empty hosts (UNC paths), absolute, missing, or
   non-directory `buildLocation` paths, and symbolic links resolving outside the
@@ -33,8 +50,6 @@ found in the LICENSE file or at https://developers.google.com/open-source/licens
 * Confine `devtoolsOptionsUri` in `api/extensionEnabledState` to currently
   served extensions, reject symlinked `devtools_options.yaml` files, and prevent
   recursive directory creation when looking up `devtools_options.yaml`.
-* Restrict `normalizeVmServiceUri` to allowed VM service schemes (`http`, `https`,
-    `ws`, `wss`, `sse`, `sses`) and loopback hosts (`localhost`, `127.0.0.0/8`, `::1`).
 * Add `ExtensionsApi.vmServiceUriPropertyName`, deprecate
   `ExtensionsApi.packageRootUriPropertyName`, and resolve the connected
   application's package root on the server from `vmServiceUri` in
@@ -47,6 +62,7 @@ found in the LICENSE file or at https://developers.google.com/open-source/licens
   `ExtensionsManager`.
 * Validate and resolve symlinks for detected package roots in `VmServiceHandler`
   before caching or updating DTD IDE workspace roots.
+* Widen `package:sse` dependency constraint to `>=4.1.2 <6.0.0`.
 
 # 14.0.0
 

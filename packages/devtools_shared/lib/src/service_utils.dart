@@ -1,6 +1,6 @@
-// Copyright 2022 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2022, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:collection/collection.dart';
 import 'package:dtd/dtd.dart';
@@ -34,33 +34,69 @@ const flutterEngineRasterCache = '_flutter.estimateRasterCacheMemory';
 /// Allowed URI schemes for VM service connections.
 const _allowedVmServiceSchemes = {'http', 'https', 'ws', 'wss', 'sse', 'sses'};
 
-/// Regular expression matching IPv4 loopback addresses (`127.0.0.0/8`).
-final _ipv4LoopbackRegex = RegExp(
-  r'^127(?:\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)){3}$',
-);
+/// Canonical 16-byte representation of the IPv6 loopback address (`::1`).
+const _ipv6LoopbackBytes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
 
-/// Returns whether [host] is a loopback host (`localhost`, `::1`, or
-/// an IPv4 address in `127.0.0.0/8`).
+/// First octet of IPv4 loopback addresses (`127.0.0.0/8`).
+const _ipv4LoopbackFirstOctet = 127;
+
+/// Returns whether [host] is a loopback host (`localhost`, an IPv4 address in
+/// `127.0.0.0/8`, or the IPv6 loopback address `::1`).
+///
+/// This implementation is web-safe and uses [Uri.parseIPv4Address] and
+/// [Uri.parseIPv6Address] so it can be shared across server, app, and extension
+/// code without depending on `dart:io`.
 bool isLoopbackHost(String host) {
   final normalizedHost = host.toLowerCase();
-  return normalizedHost == 'localhost' ||
-      normalizedHost == '::1' ||
-      _ipv4LoopbackRegex.hasMatch(normalizedHost);
+  if (normalizedHost == 'localhost') return true;
+  if (normalizedHost.isEmpty) return false;
+
+  if (normalizedHost.contains(':')) {
+    try {
+      final bytes = Uri.parseIPv6Address(normalizedHost);
+      return const ListEquality<int>().equals(bytes, _ipv6LoopbackBytes);
+    } on FormatException {
+      return false;
+    }
+  }
+
+  try {
+    final bytes = Uri.parseIPv4Address(normalizedHost);
+    // Require canonical decimal formatting to reject leading zeros (e.g.
+    // `0127.0.0.1`), which Dart SDKs prior to 3.10 accept and OS resolvers may
+    // interpret as octal.
+    return bytes[0] == _ipv4LoopbackFirstOctet &&
+        bytes.join('.') == normalizedHost;
+  } on FormatException {
+    return false;
+  }
 }
 
-/// Returns a normalized vm service uri.
+/// Returns whether [uri] targets a loopback host (see [isLoopbackHost]).
+bool isLoopbackUri(Uri uri) => isLoopbackHost(uri.host);
+
+/// Returns a normalized VM service URI, or `null` if [value] is invalid.
 ///
-/// Removes trailing characters, trailing url fragments, and decodes urls that
-/// were accidentally encoded.
+/// Removes leading/trailing whitespace, strips DevTools server `?uri=`
+/// prefixes and URL fragments, and decodes percent-encoded URLs.
 ///
-/// For example, given a [value] of http://127.0.0.1:60667/72K34Xmq0X0=/#/vm,
-/// this method will return the URI http://127.0.0.1:60667/72K34Xmq0X0=/.
+/// For example, given a [value] of `http://127.0.0.1:60667/72K34Xmq0X0=/#/vm`,
+/// this method returns the URI `http://127.0.0.1:60667/72K34Xmq0X0=/`.
 ///
-/// Returns `null` if the [Uri] parsed from [value] is not [Uri.isAbsolute]
-/// (i.e., it has no scheme or it has a fragment), does not use an allowed
-/// VM service scheme (`http`, `https`, `ws`, `wss`, `sse`, `sses`), or does
-/// not target a loopback host (`localhost`, `127.x.x.x`, `::1`, or `[::1]`).
-Uri? normalizeVmServiceUri(String value) {
+/// Always validates that the parsed [Uri] is [Uri.isAbsolute], has a non-empty
+/// [Uri.host], has no [Uri.userInfo], and uses an allowed VM service scheme
+/// (`http`, `https`, `ws`, `wss`, `sse`, `sses`).
+///
+/// By default, [uriCheck] enforces [isLoopbackUri] (fail-closed) to protect
+/// callers against server-side request forgery (SSRF) and untrusted targets.
+/// Callers that intentionally support non-loopback VM services (such as
+/// reverse-proxied or remote debugging workflows) can pass a custom [uriCheck]
+/// predicate to allow specific hosts, ports, or schemes (or `(_) => true` for
+/// browser clients).
+Uri? normalizeVmServiceUri(
+  String value, {
+  bool Function(Uri uri) uriCheck = isLoopbackUri,
+}) {
   value = value.trim();
 
   // Clean up urls that have a devtools server's prefix, aka:
@@ -82,11 +118,16 @@ Uri? normalizeVmServiceUri(String value) {
     }
   }
   final uri = Uri.tryParse(value.trim())?.removeFragment();
-  if (uri == null || !uri.isAbsolute) {
+  if (uri == null ||
+      !uri.isAbsolute ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty) {
     return null;
   }
-  const allowedSchemes = _allowedVmServiceSchemes;
-  if (!allowedSchemes.contains(uri.scheme) || !isLoopbackHost(uri.host)) {
+  if (!_allowedVmServiceSchemes.contains(uri.scheme)) {
+    return null;
+  }
+  if (!uriCheck(uri)) {
     return null;
   }
   if (uri.path.endsWith('/')) return uri;
