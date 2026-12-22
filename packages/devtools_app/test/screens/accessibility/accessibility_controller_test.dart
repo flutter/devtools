@@ -602,9 +602,8 @@ void main() {
         isolateManager = serviceManager.isolateManager as FakeIsolateManager;
       });
 
-      /// Registers the extension and sends a frame, which
-      /// [FakeServiceExtensionManager] waits for before reporting any
-      /// extension.
+      /// Registers the extension, as the binding of a debug Flutter app does,
+      /// and sends the first frame.
       Future<void> register() async {
         await extensionManager.fakeAddServiceExtension(extension);
         await extensionManager.fakeFrame();
@@ -620,13 +619,19 @@ void main() {
         extensionManager.extensionValueOnDevice.remove(extension);
       }
 
-      test('is unavailable until the app registers the extension', () async {
-        expect(controller.screenReaderAvailable.value, isFalse);
+      test(
+        'is unavailable until the app registers the extension and renders a frame',
+        () async {
+          expect(controller.screenReaderAvailable.value, isFalse);
 
-        await register();
-        expect(controller.screenReaderAvailable.value, isTrue);
-        expect(controller.screenReader.value, isFalse);
-      });
+          await extensionManager.fakeAddServiceExtension(extension);
+          expect(controller.screenReaderAvailable.value, isFalse);
+
+          await extensionManager.fakeFrame();
+          expect(controller.screenReaderAvailable.value, isTrue);
+          expect(controller.screenReader.value, isFalse);
+        },
+      );
 
       test('shows the debugger that the app already shows', () async {
         extensionManager.extensionValueOnDevice[extension] = true;

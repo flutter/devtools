@@ -50,9 +50,8 @@ void main() {
       );
     }
 
-    /// Registers the service extension of the Screen Reader Debugger switch and
-    /// sends a frame, which [FakeServiceExtensionManager] waits for before
-    /// reporting any extension.
+    /// Registers the service extension of the Screen Reader Debugger switch, as
+    /// the binding of a debug Flutter app does, and sends the first frame.
     Future<void> registerScreenReader() async {
       await extensionManager.fakeAddServiceExtension(
         showSemanticsDebugger.extension,

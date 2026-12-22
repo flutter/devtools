@@ -319,7 +319,9 @@ class AccessibilityController extends DevToolsScreenController
   /// Whether the connected app can show the semantics debugger.
   ///
   /// That takes the `ext.flutter.showSemanticsDebugger` service extension,
-  /// which only debug builds of recent Flutter versions register.
+  /// which only debug builds of recent Flutter versions register, and a first
+  /// frame, which [ServiceExtensionManager] waits for before it reports the
+  /// extensions of debug overlays such as this one.
   ValueListenable<bool> get screenReaderAvailable => _screenReaderAvailable;
   final _screenReaderAvailable = ValueNotifier<bool>(false);
 

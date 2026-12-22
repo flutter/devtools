@@ -302,6 +302,7 @@ final _unsafeBeforeFirstFrameFlutterExtensions = Set.of(
     togglePlatformMode,
     slowAnimations,
     brightnessMode,
+    showSemanticsDebugger,
   ].map((extension) => extension.extension),
 );
 
