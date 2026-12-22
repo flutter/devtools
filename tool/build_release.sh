@@ -3,9 +3,9 @@
 # TODO(kenz): delete this script once we can confirm it is not used in the
 # Dart SDK or in infra tooling.
 
-# Copyright 2025 The Flutter Authors
-# Use of this source code is governed by a BSD-style license that can be
-# found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+# Copyright (c) 2025, the Dart project authors.  Please see the AUTHORS file
+# for details. All rights reserved. Use of this source code is governed by a
+# BSD-style license that can be found in the LICENSE file.
 
 # Contains a path to this script, relative to the directory it was called from.
 RELATIVE_PATH_TO_SCRIPT="${BASH_SOURCE[0]}"

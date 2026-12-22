@@ -1,6 +1,6 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 part of '../server_api.dart';
 
@@ -10,8 +10,9 @@ extension _ExtensionsApiHandler on Never {
     ServerApi api,
     Map<String, String> queryParams,
     ExtensionsManager extensionsManager,
-    DtdInfo? dtd,
-  ) async {
+    DtdInfo? dtd, {
+    required bool Function(Uri uri) vmServiceUriCheck,
+  }) async {
     final missingRequiredParams = ServerApi._checkRequiredParameters(
       const [ExtensionsApi.vmServiceUriPropertyName],
       queryParams: queryParams,
@@ -25,44 +26,64 @@ extension _ExtensionsApiHandler on Never {
     final vmServiceUriString =
         queryParams[ExtensionsApi.vmServiceUriPropertyName];
     String? rootFileUriString;
+    var rootDetectionFailed = false;
     if (vmServiceUriString != null && vmServiceUriString.isNotEmpty) {
-      final vmServiceUri = normalizeVmServiceUri(vmServiceUriString);
+      final vmServiceUri = normalizeVmServiceUri(
+        vmServiceUriString,
+        uriCheck: (_) => true,
+      );
       if (vmServiceUri == null) {
         return api.badRequest(
           'Cannot normalize VM service URI: $vmServiceUriString',
         );
       }
 
-      DartToolingDaemon? dartToolingDaemon;
-      try {
-        final dtdUri = dtd?.localUri;
-        if (dtdUri != null) {
-          dartToolingDaemon = await DartToolingDaemon.connect(dtdUri);
-        }
-        final detectRootResponse =
-            await VmServiceHandler.detectRootPackageForVmService(
-              vmServiceUriAsString: vmServiceUriString,
-              vmServiceUri: vmServiceUri,
-              connected: true,
-              dtd: dartToolingDaemon,
-              cacheResult: false,
+      // Enforce the server's URI policy before opening an outbound VM service
+      // connection to resolve the connected app's package root, preventing
+      // SSRF and untrusted package-root discovery. When a valid VM service URI
+      // is disallowed (e.g. a remote or reverse-proxied session without a
+      // custom `vmServiceUriCheck`), record a warning and skip runtime root
+      // detection so static extensions from DTD workspace roots can still be
+      // served (returning 200 with the warning even if no static extensions
+      // exist).
+      if (!vmServiceUriCheck(vmServiceUri)) {
+        warnings.add(
+          'Skipping runtime extension detection for disallowed VM service '
+          'URI ($vmServiceUriString).',
+        );
+      } else {
+        DartToolingDaemon? dartToolingDaemon;
+        try {
+          final dtdUri = dtd?.localUri;
+          if (dtdUri != null) {
+            dartToolingDaemon = await DartToolingDaemon.connect(dtdUri);
+          }
+          final detectRootResponse =
+              await VmServiceHandler.detectRootPackageForVmService(
+                vmServiceUriAsString: vmServiceUriString,
+                vmServiceUri: vmServiceUri,
+                connected: true,
+                dtd: dartToolingDaemon,
+                cacheResult: false,
+              );
+          if (!detectRootResponse.success) {
+            rootDetectionFailed = true;
+            warnings.add(
+              detectRootResponse.message ??
+                  'Failed to detect root package for VM service '
+                      '($vmServiceUriString).',
             );
-        if (!detectRootResponse.success) {
-          warnings.add(
-            detectRootResponse.message ??
-                'Failed to detect root package for VM service '
-                    '($vmServiceUriString).',
-          );
-        } else {
-          rootFileUriString = detectRootResponse.uri?.toString();
+          } else {
+            rootFileUriString = detectRootResponse.uri?.toString();
+          }
+        } catch (e) {
+          rootDetectionFailed = true;
+          warnings.add('$e');
+        } finally {
+          await dartToolingDaemon?.close();
         }
-      } catch (e) {
-        warnings.add('$e');
-      } finally {
-        await dartToolingDaemon?.close();
       }
     }
-    final rootDetectionFailed = warnings.isNotEmpty;
     final result = <String, Object?>{};
 
     /// Helper to return a success response with all available extensions
@@ -137,9 +158,7 @@ extension _ExtensionsApiHandler on Never {
     // separators, so the check holds for Windows file URIs as well. Requiring
     // an empty host rejects UNC paths (e.g. `file://server/share/...`) and
     // keeps `toFilePath()` from throwing on a non-local authority.
-    final isFileUri =
-        devtoolsOptionsFileUri.scheme == 'file' &&
-        devtoolsOptionsFileUri.host.isEmpty;
+    final isFileUri = isValidLocalFileUri(devtoolsOptionsFileUri);
     final fileName = isFileUri
         ? p.basename(devtoolsOptionsFileUri.toFilePath())
         : '';
@@ -164,7 +183,7 @@ extension _ExtensionsApiHandler on Never {
         extensionsManager.devtoolsExtensions.any((ext) {
           final uri = Uri.tryParse(ext.devtoolsOptionsUri);
           if (uri == null) return false;
-          if (uri.scheme == 'file' && uri.host.isEmpty) {
+          if (isValidLocalFileUri(uri)) {
             // If these are equal, there's no need to call
             // _resolveOptionsFilePath again, so return early.
             final servedPathUnresolved = p.normalize(uri.toFilePath());
@@ -215,7 +234,7 @@ extension _ExtensionsApiHandler on Never {
   /// [uri] is not a local `file:` URI, its parent directory does not exist, or
   /// the `devtools_options.yaml` file itself is a symbolic link.
   static String? _resolveOptionsFilePath(Uri uri) {
-    if (uri.scheme != 'file' || uri.host.isNotEmpty) return null;
+    if (!isValidLocalFileUri(uri)) return null;
 
     final filePath = p.normalize(uri.toFilePath());
     if (p.basename(filePath) != devtoolsOptionsFileName) return null;

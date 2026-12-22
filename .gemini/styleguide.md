@@ -16,9 +16,9 @@ and the CI testing ensures that the code is formatted correctly.
 - **No Empty Praise:** Do not leave "Looks good" or "Nice change" comments. If there are no issues, leave no comments.
 - **Copyright Headers:** Ensure all new files (except for agent skills and generated files) have a proper copyright header with the current year. For example:
   ```
-  // Copyright 2026 The Flutter Authors
-  // Use of this source code is governed by a BSD-style license that can be
-  // found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+  // Copyright (c) 2026, the Dart project authors.  Please see the AUTHORS file
+  // for details. All rights reserved. Use of this source code is governed by a
+  // BSD-style license that can be found in the LICENSE file.
   ```
   Flag missing copyright headers as `[MUST-FIX]`.
 
