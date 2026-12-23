@@ -48,6 +48,10 @@ TODO: Remove this section if there are not any updates.
 * Fixed an issue where String variables showed an expand arrow (`>`) in the
   variables tree even though they cannot be expanded.
   [#5377](https://github.com/flutter/devtools/issues/5377)
+* Improved the visibility of breakpoints by making them larger and red in
+  the code view and the breakpoints list.
+  [#10121](https://github.com/flutter/devtools/pull/10121)
+
 
 ## Network profiler updates
 
