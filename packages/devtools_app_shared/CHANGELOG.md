@@ -3,6 +3,13 @@ Copyright (c) 2025, the Dart project authors.  Please see the AUTHORS file
 for details. All rights reserved. Use of this source code is governed by a
 BSD-style license that can be found in the LICENSE file.
 -->
+## 0.6.1-wip
+* Add the `showSemanticsDebugger` service extension, which shows the semantics
+  debugger of a Flutter app.
+* `ServiceExtensionManager.setServiceExtensionState` no longer changes the
+  state of a service extension when the call fails, or when the main isolate
+  changes before the call completes, such as in a hot restart.
+
 ## 0.6.0
 * **Breaking change:** Migrated from `package:flutter/material.dart` to
   `package:material_ui/material_ui.dart` (`material_ui: ^1.4.0`). Shared widgets

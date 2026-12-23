@@ -531,6 +531,11 @@ final class ServiceExtensionManager with DisposerMixin {
   }
 
   /// Sets the state for a service extension and makes the call to the VMService.
+  ///
+  /// If the call fails, or the main isolate changes before it completes, such
+  /// as in a hot restart, the state does not change, so that
+  /// [getServiceExtensionState] keeps reporting the state of the app, and the
+  /// next main isolate does not get the state either.
   Future<void> setServiceExtensionState(
     String name, {
     required bool enabled,
@@ -538,7 +543,9 @@ final class ServiceExtensionManager with DisposerMixin {
     bool callExtension = true,
   }) async {
     if (callExtension && _serviceExtensions.contains(name)) {
-      await _callServiceExtensionIfReady(name, value);
+      final mainIsolate = _mainIsolate;
+      final called = await _callServiceExtensionIfReady(name, value);
+      if (!called || _mainIsolate != mainIsolate) return;
     } else if (callExtension) {
       _log.info(
         'Attempted to call extension \'$name\', but no service with that name exists',
