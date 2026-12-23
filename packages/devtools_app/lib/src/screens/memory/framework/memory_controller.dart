@@ -8,6 +8,7 @@ library;
 import 'dart:async';
 
 import 'package:devtools_app_shared/utils.dart';
+import 'package:devtools_shared/devtools_shared.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../shared/framework/screen.dart';
@@ -113,7 +114,6 @@ class MemoryController extends DevToolsScreenController
   @visibleForTesting
   static OfflineMemoryData createOfflineData(Map<String, Object?> json) {
     final data = json[_dataKey];
-    if (data is OfflineMemoryData) return data;
     return OfflineMemoryData.fromJson(data as Map<String, Object?>);
   }
 
@@ -166,18 +166,39 @@ class MemoryController extends DevToolsScreenController
     return OfflineScreenData(
       screenId: ScreenMetaData.memory.id,
       data: {
-        // Passing serializable data without conversion to json here
-        // to skip serialization when data is passed in-process.
-        _dataKey: OfflineMemoryData(
-          diff,
-          profile,
-          chart.data,
-          trace,
-          diff.core.classFilter.value,
-          selectedTab: selectedFeatureTabIndex,
+        // The data must not reference this controller's disposable objects,
+        // because this controller is disposed when the app disconnects, while
+        // the data is still needed to review history offline.
+        _dataKey: _toJsonData(
+          OfflineMemoryData(
+            diff,
+            profile,
+            chart.data,
+            trace,
+            diff.core.classFilter.value,
+            selectedTab: selectedFeatureTabIndex,
+          ),
         ),
       },
     );
+  }
+
+  /// Converts [value] to maps and lists by calling [Serializable.toJson]
+  /// recursively.
+  ///
+  /// Values that are not [Serializable], like heap graphs, are kept as they
+  /// are, so that they are not copied. These values are not disposable, and
+  /// their decoders accept them as they are.
+  static Object? _toJsonData(Object? value) {
+    return switch (value) {
+      final Serializable value => _toJsonData(value.toJson()),
+      final Map<Object?, Object?> value => {
+        for (final MapEntry(:key, :value) in value.entries)
+          key as String: _toJsonData(value),
+      },
+      final List<Object?> value => value.map(_toJsonData).toList(),
+      _ => value,
+    };
   }
 
   void _shareClassFilterBetweenProfileAndDiff() {
