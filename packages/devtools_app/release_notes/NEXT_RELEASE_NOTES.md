@@ -33,7 +33,9 @@ To learn more about DevTools, check out the
 
 ## Performance updates
 
-TODO: Remove this section if there are not any updates.
+* Fixed the Performance page loading forever when the connected app uses a
+  timeline recorder that DevTools cannot read from, such as systrace.
+  [#10054](https://github.com/flutter/devtools/pull/10054)
 
 ## CPU profiler updates
 
