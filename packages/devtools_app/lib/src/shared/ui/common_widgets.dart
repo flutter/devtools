@@ -21,6 +21,7 @@ import '../diagnostics/dart_object_node.dart';
 import '../diagnostics/tree_builder.dart';
 import '../framework/routing.dart';
 import '../globals.dart';
+import '../primitives/query_parameters.dart';
 import '../primitives/utils.dart';
 import '../utils/utils.dart';
 
@@ -413,13 +414,23 @@ class ExitOfflineButton extends StatelessWidget {
       gaScreen: gaScreen,
       gaSelection: gac.stopShowingOfflineData,
       onPressed: () {
+        final previousPage = offlineDataController.previousPage;
         offlineDataController.stopShowingOfflineData();
-        // Use Router.neglect to replace the current history entry with
-        // the homepage so that clicking Back will not return here.
-        Router.neglect(
-          context,
-          () => routerDelegate.navigateHome(clearScreenParam: true),
-        );
+        // Go back to the previous page, unless the app has disconnected.
+        final returnToPreviousPage =
+            previousPage != null &&
+            serviceConnection.serviceManager.connectedState.value.connected;
+        // Use Router.neglect to replace the current history entry so that
+        // clicking Back will not return here.
+        Router.neglect(context, () {
+          if (returnToPreviousPage) {
+            routerDelegate.navigate(previousPage, {
+              DevToolsQueryParams.offlineScreenIdKey: null,
+            });
+          } else {
+            routerDelegate.navigateHome(clearScreenParam: true);
+          }
+        });
       },
     );
   }

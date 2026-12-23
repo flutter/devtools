@@ -17,6 +17,8 @@ To learn more about DevTools, check out the
 
 * Consolidated loopback host checking and improved web safety across shared utilities.
   [#10112](https://github.com/flutter/devtools/pull/10112)
+* Fixed an issue where exiting offline mode did not return to the previous screen.
+  [#10102](https://github.com/flutter/devtools/pull/10102)
 * Restored support for connecting to non-loopback (proxied and remote) VM service URIs while keeping scheme validation and server-side SSRF protections.
   [#10126](https://github.com/flutter/devtools/pull/10126)
 
