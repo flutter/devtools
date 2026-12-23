@@ -1,6 +1,6 @@
-// Copyright 2020 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2020, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:devtools_app_shared/ui.dart';
 import 'package:material_ui/material_ui.dart' hide Badge;
@@ -13,7 +13,13 @@ import 'debugger_controller.dart';
 import 'debugger_model.dart';
 
 const executableLineRadius = 1.5;
-const breakpointRadius = 6.0;
+
+/// The diameter, in logical pixels, of breakpoint markers in the code view
+/// gutter and the breakpoints list.
+///
+/// Breakpoints are drawn larger than executable-line markers so that they stand
+/// out from the other gutter markers.
+const breakpointDiameter = 11.5;
 
 class Breakpoints extends StatelessWidget {
   const Breakpoints({super.key});
@@ -74,8 +80,8 @@ class _Breakpoint extends StatelessWidget {
                   right: borderPadding * 2,
                 ),
                 child: createCircleWidget(
-                  breakpointRadius,
-                  theme.colorScheme.primary,
+                  breakpointDiameter,
+                  theme.colorScheme.error,
                 ),
               ),
               Flexible(

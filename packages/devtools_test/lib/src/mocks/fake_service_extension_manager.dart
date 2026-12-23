@@ -1,6 +1,6 @@
-// Copyright 2019 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2019, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 // ignore_for_file: invalid_use_of_visible_for_testing_member, devtools_test is only used in test code.
 
@@ -44,6 +44,13 @@ base class FakeServiceExtensionManager extends Fake
   }
 
   Map<String, dynamic> extensionValueOnDevice = {};
+
+  /// Whether the app leaves the calls from DevTools unanswered, as it does
+  /// while it is paused at a breakpoint.
+  ///
+  /// A call that is made while this is true never completes, and does not
+  /// change [extensionValueOnDevice].
+  bool holdCalls = false;
 
   @override
   ValueListenable<bool> hasServiceExtension(String name) {
@@ -180,6 +187,7 @@ base class FakeServiceExtensionManager extends Fake
   }
 
   Future<void> callServiceExtension(String name, Object? value) {
+    if (holdCalls) return Completer<void>().future;
     extensionValueOnDevice[name] = value;
     return Future.value();
   }
@@ -192,6 +200,21 @@ base class FakeServiceExtensionManager extends Fake
     for (final listenable in _serviceExtensionAvailable.values) {
       listenable.value = false;
     }
+  }
+
+  /// Hook for tests to simulate the main isolate exiting, as it does during a
+  /// hot restart.
+  ///
+  /// Like [ServiceExtensionManager], this also resets and stops updating the
+  /// listenables that [hasServiceExtension] and [getServiceExtensionState]
+  /// returned.
+  void fakeMainIsolateClosed() {
+    vmServiceClosed();
+    _serviceExtensionAvailable.clear();
+    for (final state in _serviceExtensionStateController.values) {
+      state.value = ServiceExtensionState(enabled: false, value: null);
+    }
+    _serviceExtensionStateController.clear();
   }
 
   /// Sets the state for a service extension and makes the call to the VMService.

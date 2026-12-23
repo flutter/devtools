@@ -1,6 +1,6 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 
@@ -72,6 +72,8 @@ class InspectorServiceExtensionButtonGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
+        const PlatformOverrideDropdown(),
+        const SizedBox(width: defaultSpacing),
         ServiceExtensionButtonGroup(
           fillColor: Theme.of(context).colorScheme.activeToggleButtonColor,
           minScreenWidthForText: serviceExtensionButtonsIncludeTextWidth,

@@ -1,10 +1,12 @@
-// Copyright 2026 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2026, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 
 import 'package:devtools_app_shared/service.dart';
+import 'package:devtools_app_shared/service_extensions.dart'
+    show showSemanticsDebugger;
 import 'package:devtools_app_shared/utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show ScrollController;
@@ -12,6 +14,7 @@ import 'package:logging/logging.dart';
 
 import '../../service/service_extensions.dart' as extensions;
 import '../../service/service_registrations.dart' as registrations;
+import '../../service/view_metrics_override_client.dart';
 import '../../shared/framework/screen.dart';
 import '../../shared/framework/screen_controllers.dart';
 import '../../shared/globals.dart';
@@ -46,15 +49,13 @@ class AccessibilityController extends DevToolsScreenController
   void init() {
     super.init();
     _initServiceExtensionStates();
+    _initViewMetricsOverrides();
+    _initScreenReader();
     _initSemanticsTree();
   }
 
   void _initListeners() {
     addAutoDisposeListener(brightness, _onBrightnessChanged);
-    addAutoDisposeListener(textScale, _onTextScaleChanged);
-    addAutoDisposeListener(boldText, _onBoldTextChanged);
-    addAutoDisposeListener(screenReader, _onScreenReaderChanged);
-    addAutoDisposeListener(highContrast, _onHighContrastChanged);
     addAutoDisposeListener(semanticsRoots, _onSemanticsRootsChanged);
   }
 
@@ -123,21 +124,172 @@ class AccessibilityController extends DevToolsScreenController
     );
   }
 
-  void _onTextScaleChanged() {
-    // TODO(hannah-hyj): Implement VM service extension call for text scale override.
-  }
-
-  void _onBoldTextChanged() {
-    // TODO(hannah-hyj): Implement VM service extension call for bold text override.
-  }
-
   void _onScreenReaderChanged() {
-    // TODO(hannah-hyj): Implement VM service extension call for screen reader / semantics debugger.
-    // e.g. using 'ext.flutter.showSemanticsDebugger'.
+    final available = _hasScreenReaderExtension?.value ?? false;
+    _screenReaderAvailable.value = available;
+    // ServiceExtensionManager keeps an enabled state while the extension is
+    // gone, to set it again after a hot restart. The app shows no debugger
+    // until then.
+    _screenReader.value =
+        available && (_screenReaderState?.value.enabled ?? false);
   }
 
-  void _onHighContrastChanged() {
-    // TODO(hannah-hyj): Implement VM service extension call for high contrast override.
+  /// [ServiceExtensionManager.hasServiceExtension] for the semantics debugger
+  /// extension of the current main isolate, or null while there is no main
+  /// isolate.
+  ValueListenable<bool>? _hasScreenReaderExtension;
+
+  /// [ServiceExtensionManager.getServiceExtensionState] for the semantics
+  /// debugger extension of the current main isolate, or null before [init] or
+  /// while there is no main isolate.
+  ValueListenable<ServiceExtensionState>? _screenReaderState;
+
+  /// Completes at the next change of the main isolate, or when this controller
+  /// is disposed. It is null while no call of [setScreenReader] waits for it.
+  Completer<void>? _nextMainIsolateChange;
+
+  /// Follows the semantics debugger of the app through
+  /// [ServiceExtensionManager], which reads its state from the app, follows
+  /// the changes that the app reports, including those that other tools make,
+  /// and turns it on again after a hot restart.
+  void _initScreenReader() {
+    final serviceManager = serviceConnection.serviceManager;
+    final extensionManager = serviceManager.serviceExtensionManager;
+    final extension = showSemanticsDebugger.extension;
+
+    // ServiceExtensionManager stops updating the listenables that it returned
+    // once the main isolate exits, such as during a hot restart, so look them
+    // up again for every main isolate.
+    void followMainIsolate() {
+      cancelListener(_onScreenReaderChanged);
+      // ServiceExtensionManager can report the extensions of a new isolate
+      // before it becomes the main isolate, so wait for a main isolate.
+      if (serviceManager.isolateManager.mainIsolate.value == null) {
+        _hasScreenReaderExtension = null;
+        _screenReaderState = null;
+      } else {
+        final hasExtension = _hasScreenReaderExtension = extensionManager
+            .hasServiceExtension(extension);
+        final state = _screenReaderState = extensionManager
+            .getServiceExtensionState(extension);
+        addAutoDisposeListener(
+          Listenable.merge([hasExtension, state]),
+          _onScreenReaderChanged,
+        );
+      }
+      _onScreenReaderChanged();
+    }
+
+    followMainIsolate();
+    addAutoDisposeListener(serviceManager.isolateManager.mainIsolate, () {
+      // The VM service never answers a call that is in flight when its isolate
+      // exits, so [setScreenReader] stops waiting for the calls to an isolate
+      // that is gone.
+      _nextMainIsolateChange?.complete();
+      _nextMainIsolateChange = null;
+      followMainIsolate();
+    });
+  }
+
+  /// Shows the semantics debugger in the app, or hides it if [enabled] is
+  /// false.
+  ///
+  /// The semantics debugger draws what the app reports to assistive
+  /// technologies, such as screen readers, over the app. It does not make the
+  /// app behave as though a screen reader is on.
+  ///
+  /// Does nothing while [screenReaderAvailable] is false or after [dispose].
+  /// The returned future completes once the app answers, or once a hot restart
+  /// interrupts the call.
+  Future<void> setScreenReader(bool enabled) async {
+    if (disposed || !_screenReaderAvailable.value) return;
+    final nextMainIsolateChange = _nextMainIsolateChange ??= Completer<void>();
+    await Future.any<void>([
+      serviceConnection.serviceManager.serviceExtensionManager
+          .setServiceExtensionState(
+            showSemanticsDebugger.extension,
+            enabled: enabled,
+            value: enabled,
+          ),
+      nextMainIsolateChange.future,
+    ]);
+  }
+
+  // The metrics of `ext.flutter.viewMetricsOverride` that the overrides pane
+  // controls. Brightness stays on `ext.flutter.brightnessOverride`.
+  static const _textScalingMetric = 'textScaling';
+  static const _boldTextMetric = 'boldText';
+  static const _highContrastMetric = 'highContrast';
+
+  /// The client that overrides the text scale, bold text and high contrast
+  /// settings of the app, or null before [init].
+  ViewMetricsOverrideClient? _viewMetricsOverrideClient;
+
+  void _initViewMetricsOverrides() {
+    final client = _viewMetricsOverrideClient = ViewMetricsOverrideClient();
+    void updateFromApp() {
+      final overrides = client.overrides.value;
+      _overridesAvailable.value = client.available.value;
+      _textScale.value = _textScaleFactor(overrides[_textScalingMetric]);
+      _boldText.value = overrides[_boldTextMetric] == true;
+      _highContrast.value = overrides[_highContrastMetric] == true;
+    }
+
+    updateFromApp();
+    addAutoDisposeListener(client.available, updateFromApp);
+    addAutoDisposeListener(client.overrides, updateFromApp);
+  }
+
+  /// Overrides the text scale factor of the app with [factor], or stops
+  /// overriding it if [factor] is null.
+  ///
+  /// The override scales every font size linearly by [factor], which has to be
+  /// finite and not negative.
+  Future<void> setTextScale(double? factor) {
+    assert(
+      factor == null || (factor.isFinite && factor >= 0),
+      'The text scale factor must be finite and not negative, got $factor.',
+    );
+    return _setOverride(
+      _textScalingMetric,
+      factor == null
+          ? null
+          : [
+              [1, factor],
+            ],
+    );
+  }
+
+  /// Makes the app use bold text, or the bold text setting of the platform
+  /// again if [enabled] is false.
+  Future<void> setBoldText(bool enabled) =>
+      _setFlagOverride(_boldTextMetric, enabled);
+
+  /// Makes the app use high contrast, or the high contrast setting of the
+  /// platform again if [enabled] is false.
+  Future<void> setHighContrast(bool enabled) =>
+      _setFlagOverride(_highContrastMetric, enabled);
+
+  // Turning an override off stops overriding the flag rather than overriding
+  // it to false, so that the app goes back to the setting of the platform.
+  Future<void> _setFlagOverride(String metric, bool enabled) =>
+      _setOverride(metric, enabled ? true : null);
+
+  Future<void> _setOverride(String metric, Object? value) async {
+    await _viewMetricsOverrideClient?.updateOverrides({metric: value});
+  }
+
+  /// Returns the ratio of the first point of [textScaling], which is the text
+  /// scale factor that the app reports, or null if text scale is not
+  /// overridden.
+  ///
+  /// Like the app, this only accepts a first point whose unscaled size is
+  /// greater than zero, and whose scaled size is not negative.
+  static double? _textScaleFactor(Object? textScaling) {
+    if (textScaling case [[final num unscaled, final num scaled], ...]) {
+      if (unscaled > 0 && scaled >= 0) return scaled / unscaled;
+    }
+    return null;
   }
 
   @override
@@ -147,10 +299,40 @@ class AccessibilityController extends DevToolsScreenController
   final brightness = ValueNotifier<BrightnessOverride>(
     BrightnessOverride.system,
   );
-  final textScale = ValueNotifier<double>(1.0);
-  final boldText = ValueNotifier<bool>(false);
-  final screenReader = ValueNotifier<bool>(false);
-  final highContrast = ValueNotifier<bool>(false);
+
+  /// Whether the connected app supports the text scale, bold text and high
+  /// contrast overrides.
+  ///
+  /// See [ViewMetricsOverrideClient.available] for the apps that do.
+  ValueListenable<bool> get overridesAvailable => _overridesAvailable;
+  final _overridesAvailable = ValueNotifier<bool>(false);
+
+  /// The text scale factor that the app is overridden to, or null if the app
+  /// uses the text scale that the platform reports.
+  ValueListenable<double?> get textScale => _textScale;
+  final _textScale = ValueNotifier<double?>(null);
+
+  /// Whether the app is overridden to use bold text.
+  ValueListenable<bool> get boldText => _boldText;
+  final _boldText = ValueNotifier<bool>(false);
+
+  /// Whether the connected app can show the semantics debugger.
+  ///
+  /// That takes the `ext.flutter.showSemanticsDebugger` service extension,
+  /// which only debug builds of recent Flutter versions register, and a first
+  /// frame, which [ServiceExtensionManager] waits for before it reports the
+  /// extensions of debug overlays such as this one.
+  ValueListenable<bool> get screenReaderAvailable => _screenReaderAvailable;
+  final _screenReaderAvailable = ValueNotifier<bool>(false);
+
+  /// Whether the app shows the semantics debugger, which is what the Screen
+  /// Reader Debugger switch turns on.
+  ValueListenable<bool> get screenReader => _screenReader;
+  final _screenReader = ValueNotifier<bool>(false);
+
+  /// Whether the app is overridden to use high contrast.
+  ValueListenable<bool> get highContrast => _highContrast;
+  final _highContrast = ValueNotifier<bool>(false);
 
   final semanticsRoots = ValueNotifier<List<SemanticsNodeModel>>([]);
   final selectedSemanticsNode = ValueNotifier<SemanticsNodeModel?>(null);
@@ -321,11 +503,16 @@ class AccessibilityController extends DevToolsScreenController
   @override
   void dispose() {
     unawaited(_disposeSemanticsOnApp());
+    _viewMetricsOverrideClient?.dispose();
     brightness.dispose();
-    textScale.dispose();
-    boldText.dispose();
-    screenReader.dispose();
-    highContrast.dispose();
+    _overridesAvailable.dispose();
+    _textScale.dispose();
+    _boldText.dispose();
+    _nextMainIsolateChange?.complete();
+    _nextMainIsolateChange = null;
+    _screenReaderAvailable.dispose();
+    _screenReader.dispose();
+    _highContrast.dispose();
     semanticsRoots.dispose();
     selectedSemanticsNode.dispose();
     semanticsTreeLoading.dispose();

@@ -1,6 +1,6 @@
-// Copyright 2020 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2020, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 // ignore_for_file: avoid_print
 
@@ -177,7 +177,7 @@ class ServerApi {
   /// in [allowedOrigins].
   static bool _isAllowedHost(String host, List<Uri> allowedOrigins) {
     if (host.isEmpty) return false;
-    if (_isLoopbackHost(host)) return true;
+    if (isLoopbackHost(host)) return true;
 
     for (final allowedOrigin in allowedOrigins) {
       if (allowedOrigin.host.isEmpty) continue;
@@ -190,7 +190,7 @@ class ServerApi {
   /// host, and port of an HTTP(S) URI in [allowedOrigins].
   static bool _isAllowedOrigin(Uri originUri, List<Uri> allowedOrigins) {
     if (originUri.host.isEmpty) return false;
-    if (_isLoopbackHost(originUri.host)) return true;
+    if (isLoopbackHost(originUri.host)) return true;
 
     for (final allowedOrigin in allowedOrigins) {
       if (!_isHttpOrHttps(allowedOrigin)) continue;
@@ -211,25 +211,28 @@ class ServerApi {
     return const ListEquality<int>().equals(addrA.rawAddress, addrB.rawAddress);
   }
 
-  /// Returns whether [host] is a loopback host
-  /// (`localhost`, `127.x.x.x`, or `::1`).
-  static bool _isLoopbackHost(String host) {
-    if (host.toLowerCase() == 'localhost') return true;
-    final address = InternetAddress.tryParse(host);
-    return address?.isLoopback ?? false;
-  }
-
   /// Handles all requests.
   ///
   /// To override an API call, pass in a subclass of [ServerApi].
   ///
-  /// Set [disableOriginCheck] to `true` to bypass `Host`, `Origin`, and
-  /// `Sec-Fetch-Site` validation while still enforcing HTTP method and
-  /// [devToolsRequestHeader] checks.
+  /// Set [disableOriginCheck] to `true` to bypass incoming `Host`, `Origin`,
+  /// and `Sec-Fetch-Site` validation while still enforcing HTTP method and
+  /// [devToolsRequestHeader] checks. This does not affect outbound VM service
+  /// URI validation.
   ///
-  /// Pass [allowedOrigins] to permit requests from specific non-loopback
-  /// origins (and their corresponding `Host` headers) in addition to loopback
-  /// hosts and origins.
+  /// Pass [allowedOrigins] to permit incoming requests from specific
+  /// non-loopback origins (and their corresponding `Host` headers) in addition
+  /// to loopback hosts and origins. This does not permit outbound VM service
+  /// connections to those hosts.
+  ///
+  /// Pass [vmServiceUriCheck] to permit additional outbound VM service targets
+  /// in handlers that connect to a VM service (such as
+  /// [apiNotifyForVmServiceConnection] and
+  /// [ExtensionsApi.apiServeAvailableExtensions])—for example, reverse-proxy
+  /// subdomains that differ from the DevTools server's own `Host`—without
+  /// weakening incoming `Host`/`Origin` validation. Loopback VM service URIs
+  /// are always permitted, and scheme, `userInfo`, and non-empty-host
+  /// validation always apply.
   static FutureOr<shelf.Response> handle(
     shelf.Request request, {
     required ExtensionsManager extensionsManager,
@@ -238,6 +241,7 @@ class ServerApi {
     DtdInfo? dtd,
     bool disableOriginCheck = false,
     List<Uri> allowedOrigins = const <Uri>[],
+    bool Function(Uri uri)? vmServiceUriCheck,
   }) {
     api ??= ServerApi();
     final validationErrorResponse = _validateRequest(
@@ -264,12 +268,18 @@ class ServerApi {
       );
     }
     final queryParams = request.requestedUri.queryParameters;
+    // Gate outbound server-to-VM-service connections (package root detection
+    // and DTD registration) strictly on loopback URIs plus any explicit
+    // [vmServiceUriCheck] predicate, independent of incoming origin checks.
+    bool isAllowedVmServiceUri(Uri uri) =>
+        isLoopbackUri(uri) || (vmServiceUriCheck?.call(uri) ?? false);
     switch (request.url.path) {
       case apiNotifyForVmServiceConnection:
         return VmServiceHandler.handleNotifyForVmServiceConnection(
           api,
           queryParams,
           dtd,
+          vmServiceUriCheck: isAllowedVmServiceUri,
         );
 
       // ----- Flutter Tool GA store. -----
@@ -342,6 +352,7 @@ class ServerApi {
           queryParams,
           extensionsManager,
           dtd,
+          vmServiceUriCheck: isAllowedVmServiceUri,
         );
 
       case ExtensionsApi.apiExtensionEnabledState:

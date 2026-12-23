@@ -1,6 +1,6 @@
-// Copyright 2023 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2023, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -104,6 +104,44 @@ void main() {
     final str = buildStringVariable('Hello there!');
     expect(str.childCount, equals(0));
     expect(str.isPartialObject, isFalse);
+  });
+
+  group('isExpandable', () {
+    test('is false for a string without a length', () {
+      final str = buildStringVariable('Hello there!');
+      expect(str.isExpandable, isFalse);
+    });
+
+    // Regression test for https://github.com/flutter/devtools/issues/5377.
+    test('is false for a string with a length', () {
+      const value = 'Hello there!';
+      final str = buildStringVariable(value, length: value.length);
+      expect(str.childCount, equals(value.length));
+      expect(str.isPartialObject, isFalse);
+      expect(str.isExpandable, isFalse);
+    });
+
+    test('is false for a string after its tree is initialized', () {
+      const value = 'Hello there!';
+      final str = buildStringVariable(value, length: value.length)
+        ..treeInitializeComplete = true;
+      expect(str.isExpandable, isFalse);
+    });
+
+    test('is false for a boolean', () {
+      final boolean = buildBooleanVariable(true);
+      expect(boolean.isExpandable, isFalse);
+    });
+
+    test('is true for a non-empty list', () {
+      final list = buildListVariable(length: 3);
+      expect(list.isExpandable, isTrue);
+    });
+
+    test('is true for a non-empty map', () {
+      final map = buildMapVariable(length: 3);
+      expect(map.isExpandable, isTrue);
+    });
   });
 
   group('toString', () {

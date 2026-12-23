@@ -1,6 +1,6 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:devtools_app/devtools_app.dart';
 import 'package:devtools_app/src/shared/development_helpers.dart';
@@ -34,9 +34,9 @@ void main() {
       resetDevToolsExtensionEnabledStates();
     });
 
-    test('initialize when connected', () async {
+    test('initialize with fixedVmServiceUri', () async {
       final service = ExtensionService(
-        fixedAppRoot: Uri.parse('file:///Users/me/package_root_1'),
+        fixedVmServiceUri: 'ws://127.0.0.1:8181/ws',
       );
       expect(service.availableExtensions, isEmpty);
       expect(service.staticExtensions, isEmpty);
@@ -61,12 +61,12 @@ void main() {
       expect(ignoredRuntimeExtensions.length, 0);
     });
 
-    test('initialize with ignoreServiceConnection', () async {
+    test('initialize with forWorkspace', () async {
       when(
         mockServiceManager.connectedState,
       ).thenReturn(ValueNotifier(const ConnectedState(false)));
 
-      final service = ExtensionService(ignoreServiceConnection: true);
+      final service = ExtensionService.forWorkspace();
       expect(service.staticExtensions, isEmpty);
       expect(service.runtimeExtensions, isEmpty);
       expect(service.availableExtensions, isEmpty);
@@ -87,7 +87,7 @@ void main() {
 
     test('setExtensionEnabledState', () async {
       final service = ExtensionService(
-        fixedAppRoot: Uri.parse('file:///Users/me/package_root_1'),
+        fixedVmServiceUri: 'ws://127.0.0.1:8181/ws',
       );
       await service.initialize();
       expect(service.staticExtensions.length, 4);
