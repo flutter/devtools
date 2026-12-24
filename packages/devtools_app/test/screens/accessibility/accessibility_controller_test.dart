@@ -1,15 +1,19 @@
-// Copyright 2026 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2026, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:ui' show Rect, SemanticsFlag;
 
 import 'package:devtools_app/devtools_app.dart';
 import 'package:devtools_app/src/service/service_registrations.dart'
     as registrations;
+import 'package:devtools_app_shared/service.dart' show ServiceExtensionState;
+import 'package:devtools_app_shared/service_extensions.dart'
+    show showSemanticsDebugger;
 import 'package:devtools_app_shared/utils.dart';
 import 'package:devtools_test/devtools_test.dart';
 import 'package:flutter/foundation.dart';
@@ -67,6 +71,7 @@ void main() {
       expect(uninitializedController.overridesAvailable.value, isFalse);
       expect(uninitializedController.textScale.value, isNull);
       expect(uninitializedController.boldText.value, isFalse);
+      expect(uninitializedController.screenReaderAvailable.value, isFalse);
       expect(uninitializedController.screenReader.value, isFalse);
       expect(uninitializedController.highContrast.value, isFalse);
       expect(uninitializedController.semanticsRoots.value, isEmpty);
@@ -583,6 +588,249 @@ void main() {
         expect(() => controller.setTextScale(-1.0), throwsAssertionError);
       });
     });
+
+    group('screen reader debugger', () {
+      final extension = showSemanticsDebugger.extension;
+      late FakeServiceExtensionManager extensionManager;
+      late FakeIsolateManager isolateManager;
+
+      setUp(() {
+        final serviceManager = serviceConnection.serviceManager;
+        extensionManager =
+            serviceManager.serviceExtensionManager
+                as FakeServiceExtensionManager;
+        isolateManager = serviceManager.isolateManager as FakeIsolateManager;
+      });
+
+      /// Registers the extension, as the binding of a debug Flutter app does,
+      /// and sends the first frame.
+      Future<void> register() async {
+        await extensionManager.fakeAddServiceExtension(extension);
+        await extensionManager.fakeFrame();
+      }
+
+      /// Exits the main isolate, as the first half of a hot restart does. The
+      /// isolate that replaces it does not show the debugger.
+      void exitMainIsolate() {
+        // ServiceExtensionManager starts listening to the main isolate when the
+        // VM service opens, so it reacts to the isolate exiting before others.
+        extensionManager.fakeMainIsolateClosed();
+        isolateManager.setMainIsolate(null);
+        extensionManager.extensionValueOnDevice.remove(extension);
+      }
+
+      test(
+        'is unavailable until the app registers the extension and renders a frame',
+        () async {
+          expect(controller.screenReaderAvailable.value, isFalse);
+
+          await extensionManager.fakeAddServiceExtension(extension);
+          expect(controller.screenReaderAvailable.value, isFalse);
+
+          await extensionManager.fakeFrame();
+          expect(controller.screenReaderAvailable.value, isTrue);
+          expect(controller.screenReader.value, isFalse);
+        },
+      );
+
+      test('shows the debugger that the app already shows', () async {
+        extensionManager.extensionValueOnDevice[extension] = true;
+        await register();
+
+        expect(controller.screenReader.value, isTrue);
+      });
+
+      test('setScreenReader shows and hides the debugger of the app', () async {
+        await register();
+
+        await controller.setScreenReader(true);
+        expect(extensionManager.extensionValueOnDevice[extension], isTrue);
+        expect(controller.screenReader.value, isTrue);
+
+        await controller.setScreenReader(false);
+        expect(extensionManager.extensionValueOnDevice[extension], isFalse);
+        expect(controller.screenReader.value, isFalse);
+      });
+
+      test(
+        'follows the changes of other tools without sending them back',
+        () async {
+          await register();
+
+          extensionManager.fakeServiceExtensionStateChanged(extension, 'true');
+          expect(controller.screenReader.value, isTrue);
+          extensionManager.fakeServiceExtensionStateChanged(extension, 'false');
+          expect(controller.screenReader.value, isFalse);
+
+          await pumpEventQueue();
+          expect(
+            extensionManager.extensionValueOnDevice,
+            isNot(contains(extension)),
+          );
+        },
+      );
+
+      test(
+        'setScreenReader does nothing while the app cannot show the debugger',
+        () async {
+          await controller.setScreenReader(true);
+          expect(controller.screenReader.value, isFalse);
+
+          // ServiceExtensionManager would otherwise turn the debugger on once
+          // the app registers the extension.
+          await register();
+          expect(
+            extensionManager.extensionValueOnDevice,
+            isNot(contains(extension)),
+          );
+          expect(controller.screenReader.value, isFalse);
+        },
+      );
+
+      test('shows the debugger again once a hot restart is over', () async {
+        await register();
+        await controller.setScreenReader(true);
+        final stateBeforeRestart = extensionManager.getServiceExtensionState(
+          extension,
+        );
+
+        exitMainIsolate();
+        expect(stateBeforeRestart.value.enabled, isFalse);
+        expect(stateBeforeRestart.value.value, isNull);
+        expect(controller.screenReaderAvailable.value, isFalse);
+        expect(controller.screenReader.value, isFalse);
+
+        isolateManager.setMainIsolate(
+          IsolateRef(id: 'restarted_isolate', name: 'main'),
+        );
+        expect(
+          extensionManager.getServiceExtensionState(extension),
+          isNot(same(stateBeforeRestart)),
+        );
+        expect(controller.screenReaderAvailable.value, isFalse);
+        expect(controller.screenReader.value, isFalse);
+
+        // ServiceExtensionManager turns the debugger on again when the new
+        // main isolate registers the extension.
+        await register();
+        expect(extensionManager.extensionValueOnDevice[extension], isTrue);
+        expect(controller.screenReaderAvailable.value, isTrue);
+        expect(controller.screenReader.value, isTrue);
+
+        // The controller follows the new main isolate.
+        extensionManager.fakeServiceExtensionStateChanged(extension, 'false');
+        expect(controller.screenReader.value, isFalse);
+      });
+
+      test(
+        'waits for the isolate that registers the extension to become the main isolate',
+        () async {
+          await register();
+          exitMainIsolate();
+
+          // As a real app can, the new isolate registers the extension before
+          // it becomes the main isolate.
+          await register();
+          expect(controller.screenReaderAvailable.value, isFalse);
+
+          isolateManager.setMainIsolate(
+            IsolateRef(id: 'restarted_isolate', name: 'main'),
+          );
+          expect(controller.screenReaderAvailable.value, isTrue);
+        },
+      );
+
+      test(
+        'a hot restart ends a change that the app does not answer',
+        () async {
+          await register();
+          // The app does not answer, as while it is paused at a breakpoint.
+          extensionManager.holdCalls = true;
+          var done = false;
+          unawaited(
+            controller.setScreenReader(true).whenComplete(() => done = true),
+          );
+          await pumpEventQueue();
+          expect(done, isFalse);
+
+          exitMainIsolate();
+          await pumpEventQueue();
+          expect(done, isTrue);
+          expect(controller.screenReader.value, isFalse);
+
+          // A change for the isolate that replaces it waits for that isolate.
+          isolateManager.setMainIsolate(
+            IsolateRef(id: 'restarted_isolate', name: 'main'),
+          );
+          await register();
+          done = false;
+          unawaited(
+            controller.setScreenReader(true).whenComplete(() => done = true),
+          );
+          await pumpEventQueue();
+          expect(done, isFalse);
+        },
+      );
+
+      test('dispose ends a change that the app does not answer', () async {
+        final disposedController = AccessibilityController()..init();
+        await register();
+        extensionManager.holdCalls = true;
+        var done = false;
+        unawaited(
+          disposedController
+              .setScreenReader(true)
+              .whenComplete(() => done = true),
+        );
+        await pumpEventQueue();
+        expect(done, isFalse);
+
+        disposedController.dispose();
+        await pumpEventQueue();
+        expect(done, isTrue);
+      });
+
+      test('setScreenReader does nothing after dispose', () async {
+        final disposedController = AccessibilityController()..init();
+        await register();
+        disposedController.dispose();
+
+        await disposedController.setScreenReader(true);
+        expect(
+          extensionManager.extensionValueOnDevice,
+          isNot(contains(extension)),
+        );
+      });
+
+      test(
+        'does not look up extension state while there is no main isolate',
+        () {
+          final recordingConnection = _RecordingServiceConnectionManager();
+          final recordingExtensions =
+              recordingConnection.serviceManager.serviceExtensionManager
+                  as _RecordingServiceExtensionManager;
+          final recordingIsolates =
+              recordingConnection.serviceManager.isolateManager
+                  as FakeIsolateManager;
+          setGlobal(ServiceConnectionManager, recordingConnection);
+          recordingIsolates.setMainIsolate(null);
+
+          final localController = AccessibilityController()..init();
+          addTearDown(localController.dispose);
+          expect(recordingExtensions.stateLookups, isNot(contains(extension)));
+
+          recordingIsolates.setMainIsolate(
+            IsolateRef(id: 'first_isolate', name: 'main'),
+          );
+          expect(recordingExtensions.stateLookups, contains(extension));
+
+          recordingExtensions.stateLookups.clear();
+          recordingExtensions.fakeMainIsolateClosed();
+          recordingIsolates.setMainIsolate(null);
+          expect(recordingExtensions.stateLookups, isEmpty);
+        },
+      );
+    });
   });
 }
 
@@ -593,6 +841,11 @@ class _RecordingServiceConnectionManager extends FakeServiceConnectionManager {
 
 // ignore: subtype_of_sealed_class, fake for testing.
 class _RecordingServiceManager extends FakeServiceManager {
+  @override
+  _RecordingServiceExtensionManager get serviceExtensionManager =>
+      _serviceExtensionManager;
+  final _serviceExtensionManager = _RecordingServiceExtensionManager();
+
   final recordedCalls = <(String, Map<String, dynamic>?)>[];
 
   @override
@@ -602,6 +855,17 @@ class _RecordingServiceManager extends FakeServiceManager {
   }) async {
     recordedCalls.add((method, args));
     return serviceExtensionResponses[method] ?? Response.parse({})!;
+  }
+}
+
+final class _RecordingServiceExtensionManager
+    extends FakeServiceExtensionManager {
+  final stateLookups = <String>[];
+
+  @override
+  ValueListenable<ServiceExtensionState> getServiceExtensionState(String name) {
+    stateLookups.add(name);
+    return super.getServiceExtensionState(name);
   }
 }
 
