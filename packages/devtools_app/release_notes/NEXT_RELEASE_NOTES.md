@@ -55,8 +55,8 @@ TODO: Remove this section if there are not any updates.
 * Improved the visibility of breakpoints by making them larger and red in
   the code view and the breakpoints list.
   [#10121](https://github.com/flutter/devtools/pull/10121)
-* In the "Open file" search, long paths now keep the file name visible
-  by clipping the start of the path instead of the end.
+* Fixed the "Open file" search hiding the file name of long paths, by
+  clipping the start of the path instead of the end.
   [#10124](https://github.com/flutter/devtools/pull/10124)
 
 ## Network profiler updates
