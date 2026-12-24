@@ -368,14 +368,10 @@ class AccessibilityController extends DevToolsScreenController
         args: {'enabled': 'true'},
       );
 
-      final response = await serviceConnection.serviceManager
-          .callServiceExtensionOnMainIsolate(
-            registrations.getIssuesAndSemanticsTree,
-          );
+      final json = await _fetchIssuesAndSemanticsTree();
 
       if (disposed) return;
 
-      final json = response.json;
       if (json != null && json.containsKey('error')) {
         throw Exception(json['error']);
       }
@@ -437,6 +433,37 @@ class AccessibilityController extends DevToolsScreenController
       if (!disposed) {
         semanticsTreeLoading.value = false;
       }
+    }
+  }
+
+  /// The error that the app answers with until it draws a first frame with
+  /// semantics enabled.
+  static const _needsFrameError = 'rootSemanticsNode is null, needs a frame.';
+
+  static const _maxSemanticsTreeAttempts = 5;
+  static const _semanticsFrameDelay = Duration(milliseconds: 100);
+
+  /// Reads the semantics tree and its issues from the app.
+  ///
+  /// Enabling semantics completes before the app has drawn a frame with them,
+  /// and the app schedules that frame when it is asked for a tree that it does
+  /// not have yet. So this asks again while the app answers that it needs a
+  /// frame, up to [_maxSemanticsTreeAttempts] times in total, and returns the
+  /// last answer.
+  Future<Map<String, Object?>?> _fetchIssuesAndSemanticsTree() async {
+    for (var attempt = 1; ; attempt++) {
+      final response = await serviceConnection.serviceManager
+          .callServiceExtensionOnMainIsolate(
+            registrations.getIssuesAndSemanticsTree,
+          );
+      final json = response.json;
+      if (disposed ||
+          json?['error'] != _needsFrameError ||
+          attempt == _maxSemanticsTreeAttempts) {
+        return json;
+      }
+      await Future<void>.delayed(_semanticsFrameDelay);
+      if (disposed) return json;
     }
   }
 
