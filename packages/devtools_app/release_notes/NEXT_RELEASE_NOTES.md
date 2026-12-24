@@ -39,7 +39,9 @@ To learn more about DevTools, check out the
 
 ## CPU profiler updates
 
-TODO: Remove this section if there are not any updates.
+* Fixed the Bottom Up view grouped by tag so that the self time of each tag
+  row equals its total time instead of zero.
+  [#10123](https://github.com/flutter/devtools/pull/10123)
 
 ## Memory updates
 
