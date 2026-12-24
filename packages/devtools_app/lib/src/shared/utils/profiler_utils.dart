@@ -186,13 +186,14 @@ class BottomUpTransformer<T extends ProfilableDataMixin<T>> {
     }
 
     if (rootedAtTags) {
-      // Calculate the total time for each tag root. The sum of the exclusive
-      // times for each child for the tag node is the total time spent with the
-      // given tag active.
+      // Calculate the total time and the self time for each tag root. Both are
+      // the time spent with the given tag active, since every sample under a
+      // tag root was taken while that tag was active.
       //
-      // The self time of a tag root is the same value: every sample under the
-      // tag is a sample "in" the tag, and in the bottom up view each child
-      // only accounts for its own self time.
+      // This is the sum of the children's `exclusiveSampleCount`s. The
+      // children's `inclusiveSampleCount`s cannot be used, because a sample is
+      // included in the count of every frame on its stack, so it would be
+      // counted more than once.
       for (final tagRoot in bottomUpRoots) {
         final sampleCount = tagRoot.children.fold<int>(
           0,
