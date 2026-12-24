@@ -277,6 +277,7 @@ void main() {
       );
       setGlobal(ServiceConnectionManager, fakeServiceConnection);
       final testController = AccessibilityController();
+      addTearDown(testController.dispose);
 
       fakeAsync((async) {
         unawaited(testController.loadSemanticsTree());
@@ -299,6 +300,7 @@ void main() {
       );
       setGlobal(ServiceConnectionManager, fakeServiceConnection);
       final testController = AccessibilityController();
+      addTearDown(testController.dispose);
 
       fakeAsync((async) {
         unawaited(testController.loadSemanticsTree());

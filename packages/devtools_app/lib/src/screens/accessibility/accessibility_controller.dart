@@ -452,6 +452,7 @@ class AccessibilityController extends DevToolsScreenController
   /// last answer.
   Future<Map<String, Object?>?> _fetchIssuesAndSemanticsTree() async {
     for (var attempt = 1; ; attempt++) {
+      if (disposed) return null;
       final response = await serviceConnection.serviceManager
           .callServiceExtensionOnMainIsolate(
             registrations.getIssuesAndSemanticsTree,
