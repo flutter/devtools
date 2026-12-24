@@ -16,6 +16,7 @@ import 'package:devtools_app_shared/service_extensions.dart'
     show showSemanticsDebugger;
 import 'package:devtools_app_shared/utils.dart';
 import 'package:devtools_test/devtools_test.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
@@ -269,6 +270,51 @@ void main() {
         expect(testController.selectedSemanticsNode.value, isNull);
       },
     );
+
+    test('loadSemanticsTree waits for the first semantics frame', () {
+      final fakeServiceConnection = _NeedsFrameServiceConnectionManager(
+        framesNeeded: 1,
+      );
+      setGlobal(ServiceConnectionManager, fakeServiceConnection);
+      final testController = AccessibilityController();
+      addTearDown(testController.dispose);
+
+      fakeAsync((async) {
+        unawaited(testController.loadSemanticsTree());
+        async.flushMicrotasks();
+        expect(testController.semanticsTreeLoading.value, isTrue);
+        expect(testController.semanticsTreeError.value, isNull);
+
+        async.elapse(const Duration(seconds: 1));
+      });
+
+      expect(testController.semanticsTreeError.value, isNull);
+      expect(testController.semanticsTreeLoading.value, isFalse);
+      expect(testController.semanticsRoots.value.single.label, 'Root');
+      expect(fakeServiceConnection.serviceManager.treeRequests, 2);
+    });
+
+    test('loadSemanticsTree stops waiting if no frame is drawn', () {
+      final fakeServiceConnection = _NeedsFrameServiceConnectionManager(
+        framesNeeded: 100,
+      );
+      setGlobal(ServiceConnectionManager, fakeServiceConnection);
+      final testController = AccessibilityController();
+      addTearDown(testController.dispose);
+
+      fakeAsync((async) {
+        unawaited(testController.loadSemanticsTree());
+        async.elapse(const Duration(seconds: 1));
+      });
+
+      expect(
+        testController.semanticsTreeError.value,
+        'Failed to load semantics tree: '
+        'Exception: rootSemanticsNode is null, needs a frame.',
+      );
+      expect(testController.semanticsTreeLoading.value, isFalse);
+      expect(fakeServiceConnection.serviceManager.treeRequests, 5);
+    });
 
     test(
       'loadSemanticsTree parses full SemanticsNode.toJson format with multiple nodes and selects root',
@@ -885,4 +931,43 @@ base class _NullIsolateManager extends FakeIsolateManager {
   @override
   ValueListenable<IsolateRef?> get mainIsolate =>
       ValueNotifier<IsolateRef?>(null);
+}
+
+class _NeedsFrameServiceConnectionManager extends FakeServiceConnectionManager {
+  _NeedsFrameServiceConnectionManager({required this.framesNeeded});
+
+  final int framesNeeded;
+
+  @override
+  late final _NeedsFrameServiceManager serviceManager =
+      _NeedsFrameServiceManager(framesNeeded);
+}
+
+// Answers like an app that has not drawn a frame with semantics yet, for the
+// first [framesNeeded] requests of the tree.
+// ignore: subtype_of_sealed_class, fake for testing.
+class _NeedsFrameServiceManager extends FakeServiceManager {
+  _NeedsFrameServiceManager(this.framesNeeded);
+
+  final int framesNeeded;
+  int treeRequests = 0;
+
+  @override
+  Future<Response> callServiceExtensionOnMainIsolate(
+    String method, {
+    Map<String, dynamic>? args,
+  }) async {
+    if (method != registrations.getIssuesAndSemanticsTree) {
+      return Response.parse({})!;
+    }
+    return Response.parse(
+      ++treeRequests <= framesNeeded
+          ? {'error': 'rootSemanticsNode is null, needs a frame.'}
+          : {
+              'data': {
+                '0': {'id': '0', 'label': 'Root'},
+              },
+            },
+    )!;
+  }
 }
