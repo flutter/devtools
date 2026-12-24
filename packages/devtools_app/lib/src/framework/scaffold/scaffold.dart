@@ -25,6 +25,7 @@ import '../../shared/managers/banner_messages.dart';
 import '../../shared/primitives/query_parameters.dart';
 import '../../shared/title.dart';
 import '../../shared/ui/common_widgets.dart';
+import '../../shared/ui/tab.dart';
 import 'about_dialog.dart';
 import 'app_bar.dart';
 import 'bottom_pane.dart';
@@ -132,6 +133,8 @@ class DevToolsScaffoldState extends State<DevToolsScaffold>
   /// coordinate their animation when the tab selection changes.
   TabController? _tabController;
 
+  Duration? _tabAnimationDuration;
+
   late Screen _currentScreen;
 
   late ImportController _importController;
@@ -141,8 +144,6 @@ class DevToolsScaffoldState extends State<DevToolsScaffold>
     super.initState();
 
     addAutoDisposeListener(devToolsTitle);
-
-    _setupTabController();
 
     addAutoDisposeListener(offlineDataController.showingOfflineData);
     autoDisposeStreamSubscription(
@@ -183,6 +184,22 @@ class DevToolsScaffoldState extends State<DevToolsScaffold>
   void didChangeDependencies() {
     super.didChangeDependencies();
 
+    final animationDuration = tabAnimationDuration(context);
+    if (animationDuration != _tabAnimationDuration) {
+      _tabAnimationDuration = animationDuration;
+      final currentIndex = _tabController?.index;
+      if (currentIndex == null) {
+        _setupTabController();
+      } else {
+        // The animation setting changed, so create a new tab controller with
+        // the new animation duration, staying on the current tab.
+        _setupTabController(
+          startingIndex: currentIndex,
+          selectRequestedPage: false,
+        );
+      }
+    }
+
     _importController = ImportController(_pushSnapshotScreenForImport);
     // This needs to be called at the scaffold level because we need an instance
     // of Notifications above this context.
@@ -195,15 +212,19 @@ class DevToolsScaffoldState extends State<DevToolsScaffold>
     super.dispose();
   }
 
-  void _setupTabController({int startingIndex = 0}) {
+  void _setupTabController({
+    int startingIndex = 0,
+    bool selectRequestedPage = true,
+  }) {
     _tabController?.dispose();
     _tabController = TabController(
       initialIndex: startingIndex,
       length: widget.screens.length,
+      animationDuration: _tabAnimationDuration,
       vsync: this,
     );
 
-    if (widget.page != null) {
+    if (selectRequestedPage && widget.page != null) {
       final initialIndex = widget.screens.indexWhere(
         (screen) => screen.screenId == widget.page,
       );

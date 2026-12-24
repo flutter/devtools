@@ -12,6 +12,16 @@ const _textAndIconTabHeight = 72.0;
 
 typedef TabAndView = ({DevToolsTab tab, Widget tabView});
 
+/// The duration of the animation when switching between tabs.
+///
+/// Tab changes are not animated when the user has asked for less motion, for
+/// example with the `prefers-reduced-motion` setting of the browser or the
+/// operating system.
+Duration tabAnimationDuration(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? Duration.zero
+    : kTabScrollDuration;
+
 class DevToolsTab extends Tab {
   /// Creates a material design [TabBar] tab styled for DevTools.
   ///
@@ -130,16 +140,25 @@ class _AnalyticsTabbedViewState extends State<AnalyticsTabbedView>
     with TickerProviderStateMixin {
   TabController? _tabController;
 
+  Duration? _tabAnimationDuration;
+
   int _currentTabControllerIndex = 0;
 
-  void _initTabController({required bool isNewSession}) {
+  void _initTabController({
+    required bool isNewSession,
+    bool keepSelectedTab = false,
+  }) {
     _tabController?.removeListener(_onTabChanged);
     _tabController?.dispose();
 
-    _tabController = TabController(length: widget.tabs.length, vsync: this);
+    _tabController = TabController(
+      length: widget.tabs.length,
+      animationDuration: _tabAnimationDuration,
+      vsync: this,
+    );
 
     final initialIndex = widget.initialSelectedIndex;
-    if (initialIndex != null) {
+    if (initialIndex != null && !keepSelectedTab) {
       _currentTabControllerIndex = initialIndex;
     }
     if (_currentTabControllerIndex >= _tabController!.length) {
@@ -177,9 +196,17 @@ class _AnalyticsTabbedViewState extends State<AnalyticsTabbedView>
   }
 
   @override
-  void initState() {
-    super.initState();
-    _initTabController(isNewSession: true);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animationDuration = tabAnimationDuration(context);
+    if (animationDuration != _tabAnimationDuration) {
+      final isFirstInit = _tabController == null;
+      _tabAnimationDuration = animationDuration;
+      _initTabController(
+        isNewSession: isFirstInit,
+        keepSelectedTab: !isFirstInit,
+      );
+    }
   }
 
   @override

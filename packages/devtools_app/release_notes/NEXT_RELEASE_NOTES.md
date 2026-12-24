@@ -21,6 +21,7 @@ To learn more about DevTools, check out the
   [#10102](https://github.com/flutter/devtools/pull/10102)
 * Restored support for connecting to non-loopback (proxied and remote) VM service URIs while keeping scheme validation and server-side SSRF protections.
   [#10126](https://github.com/flutter/devtools/pull/10126)
+- Stopped animating screen and tab changes when reduced motion is turned on in the browser or operating system. [#10136](https://github.com/flutter/devtools/pull/10136)
 
 * Fixed an issue where Dart and Flutter web apps compiled with WebAssembly
   (Wasm) or modern web libraries (such as `package:web`) were not recognized as
