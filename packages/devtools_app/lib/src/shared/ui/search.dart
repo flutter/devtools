@@ -320,18 +320,15 @@ class AutoCompleteState extends State<AutoComplete> with AutoDisposeMixin {
     final autoComplete = context.widget as AutoComplete;
     final controller = autoComplete.controller;
     final searchFieldKey = autoComplete.searchFieldKey;
-    final onTap = autoComplete.onTap;
-    final bottom = autoComplete.isBottom;
-    final isMaxWidth = autoComplete.isMaxWidth;
 
     addAutoDisposeListener(controller.searchAutoCompleteNotifier, () {
       controller.handleAutoCompleteOverlay(
         context: context,
         searchFieldKey: searchFieldKey,
-        onTap: onTap,
-        bottom: bottom,
-        maxWidth: isMaxWidth,
-        keepEndVisible: autoComplete.keepEndVisible,
+        onTap: widget.onTap,
+        bottom: widget.isBottom,
+        maxWidth: widget.isMaxWidth,
+        keepEndVisible: widget.keepEndVisible,
       );
     });
   }
