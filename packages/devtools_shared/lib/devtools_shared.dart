@@ -1,6 +1,6 @@
-// Copyright 2020 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2020, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 export 'src/common.dart';
 export 'src/devtools_api.dart';
@@ -13,7 +13,7 @@ export 'src/memory/memory_json.dart';
 export 'src/service_utils.dart';
 export 'src/sse/sse_shim.dart';
 export 'src/utils/compare.dart';
-export 'src/utils/file_utils.dart';
+export 'src/utils/file_utils.dart' hide invalidLocalFileUriMessage;
 export 'src/utils/retry.dart';
 export 'src/utils/semantic_version.dart';
 export 'src/utils/serialization.dart';

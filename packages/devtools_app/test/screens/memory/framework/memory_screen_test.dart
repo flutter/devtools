@@ -1,6 +1,6 @@
-// Copyright 2019 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2019, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:devtools_app/devtools_app.dart';
 import 'package:devtools_app/src/screens/memory/framework/memory_tabs.dart';
@@ -116,6 +116,42 @@ void main() {
         expect(find.text('GC'), findsOneWidget);
 
         expect(find.byType(MemoryChartPane), findsOneWidget);
+      });
+    });
+
+    group('reviewing history after disconnect', () {
+      setUp(() async {
+        controller = MemoryController()..init();
+        await controller.initialized;
+      });
+
+      testWidgetsWithWindowSize('loads successfully', windowSize, (
+        WidgetTester tester,
+      ) async {
+        await pumpMemoryScreen(tester);
+        final connectedController = controller;
+        final sampleCount = connectedController.chart.data.timeline.data.length;
+        expect(sampleCount, greaterThan(0));
+
+        // Mirror what DevTools does when the app disconnects: save the
+        // screen's data for offline review, then dispose the connected
+        // controller.
+        fakeServiceConnection.serviceManager.setConnectedState(false);
+        DevToolsRouterDelegate.currentPage = ScreenMetaData.memory.id;
+        addTearDown(() => DevToolsRouterDelegate.currentPage = null);
+        connectedController.maybePrepareDataForReviewingHistory();
+        await tester.pumpWidget(const SizedBox());
+        connectedController.dispose();
+
+        offlineDataController.startShowingOfflineData(
+          offlineApp: serviceConnection.serviceManager.connectedApp!,
+        );
+        controller = MemoryController()..init();
+        await pumpMemoryScreen(tester);
+
+        expect(find.byType(AllocationProfileTableView), findsOneWidget);
+        expect(controller.profile!.currentAllocationProfile.value, isNotNull);
+        expect(controller.chart.data.timeline.data, hasLength(sampleCount));
       });
     });
 

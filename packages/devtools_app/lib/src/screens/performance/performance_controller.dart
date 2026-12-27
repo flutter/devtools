@@ -1,6 +1,6 @@
-// Copyright 2020 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2020, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 /// @docImport 'tabbed_performance_view.dart';
 library;
@@ -290,6 +290,20 @@ class PerformanceController extends DevToolsScreenController
       selectedTab: selectedFeatureTabIndex,
     ).toJson(),
   );
+
+  /// Pulls the latest timeline events so that they are included in the export.
+  ///
+  /// Timeline events are only polled periodically, so the most recent events
+  /// would otherwise be missing from the export.
+  Future<void> fetchFullDataBeforeExport() async {
+    final serviceManager = serviceConnection.serviceManager;
+    if (offlineDataController.showingOfflineData.value ||
+        !serviceManager.connectedState.value.connected ||
+        (serviceManager.connectedApp?.isDartWebAppNow ?? false)) {
+      return;
+    }
+    await timelineEventsController.pullLatestTimelineEvents();
+  }
 
   @override
   FutureOr<void> releaseMemory({bool partial = false}) async {

@@ -1,6 +1,6 @@
-// Copyright 2018 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2018, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -160,6 +160,17 @@ final repaintRainbow = ToggleableServiceExtension<bool>(
   disabledValue: false,
 );
 
+/// Toggle whether the app shows the semantics debugger, an overlay that
+/// outlines and labels what the app reports to assistive technologies such as
+/// screen readers.
+// TODO(victorsanni): use `WidgetsServiceExtensions.showSemanticsDebugger.name`
+// once the minimum Flutter SDK constraint of `devtools_app_shared` includes it.
+final showSemanticsDebugger = ToggleableServiceExtension<bool>(
+  extension: '${flutterExtensionPrefix}showSemanticsDebugger',
+  enabledValue: true,
+  disabledValue: false,
+);
+
 final slowAnimations = ToggleableServiceExtension<num>(
   extension:
       '$flutterExtensionPrefix${SchedulerServiceExtensions.timeDilation.name}',
@@ -198,7 +209,7 @@ final toggleOnDeviceWidgetInspector = ToggleableServiceExtension<bool>(
 final togglePlatformMode = ServiceExtension<String>(
   extension:
       '$flutterExtensionPrefix${FoundationServiceExtensions.platformOverride.name}',
-  values: ['iOS', 'android', 'fuchsia', 'macOS', 'linux'],
+  values: ['iOS', 'android', 'fuchsia', 'macOS', 'linux', 'windows'],
 );
 
 /// Override the platform brightness (light mode, dark mode, or system default).
@@ -258,6 +269,7 @@ final _extensionDescriptions = <ServiceExtension<Object>>[
   profileUserWidgetBuilds,
   profileWidgetBuilds,
   repaintRainbow,
+  showSemanticsDebugger,
   slowAnimations,
   socketProfiling,
   structuredErrors,
@@ -290,6 +302,7 @@ final _unsafeBeforeFirstFrameFlutterExtensions = Set.of(
     togglePlatformMode,
     slowAnimations,
     brightnessMode,
+    showSemanticsDebugger,
   ].map((extension) => extension.extension),
 );
 

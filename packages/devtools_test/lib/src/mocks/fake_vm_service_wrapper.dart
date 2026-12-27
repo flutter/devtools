@@ -1,6 +1,6 @@
-// Copyright 2019 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2019, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 
@@ -86,6 +86,7 @@ class FakeVmServiceWrapper extends Fake implements VmServiceWrapper {
   late final Map<String, String>? _reverseResolvedUriMap;
   final _gcEventStream = StreamController<Event>.broadcast();
   final _debugEventStream = StreamController<Event>.broadcast();
+  final _extensionEventStream = StreamController<Event>.broadcast();
 
   final _flags = <String, List<Flag?>>{
     'flags': <Flag>[
@@ -534,7 +535,12 @@ class FakeVmServiceWrapper extends Fake implements VmServiceWrapper {
   Stream<Event> get onLoggingEventWithHistorySafe => const Stream.empty();
 
   @override
-  Stream<Event> get onExtensionEvent => const Stream.empty();
+  Stream<Event> get onExtensionEvent => _extensionEventStream.stream;
+
+  /// Posts [event] to [onExtensionEvent].
+  void emitExtensionEvent(Event event) {
+    _extensionEventStream.sink.add(event);
+  }
 
   @override
   Stream<Event> get onExtensionEventWithHistorySafe => const Stream.empty();

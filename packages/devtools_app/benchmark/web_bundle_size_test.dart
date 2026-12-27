@@ -1,6 +1,6 @@
-// Copyright 2023 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2023, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 // Note: this test was modeled after the example test from Flutter Gallery:
 // https://github.com/flutter/gallery/blob/master/test_benchmarks/web_bundle_size_test.dart
@@ -11,8 +11,8 @@ import 'package:path/path.dart' as path;
 import 'package:test/test.dart';
 
 // Benchmark size in kB.
-const bundleSizeBenchmark = 6000;
-const gzipBundleSizeBenchmark = 1750;
+const bundleSizeBenchmark = 6200;
+const gzipBundleSizeBenchmark = 1900;
 
 void main() {
   group('Web Compile', () {

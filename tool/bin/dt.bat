@@ -1,6 +1,6 @@
-REM Copyright 2025 The Flutter Authors
-REM Use of this source code is governed by a BSD-style license that can be
-REM found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+REM Copyright (c) 2025, the Dart project authors.  Please see the AUTHORS file
+REM for details. All rights reserved. Use of this source code is governed by a
+REM BSD-style license that can be found in the LICENSE file.
 @echo off
 
 set USE_PATH=

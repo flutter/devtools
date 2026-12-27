@@ -1,6 +1,6 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:convert';
 import 'dart:io';
@@ -33,7 +33,10 @@ void main() {
     testDtdConnection = await DartToolingDaemon.connect(dtd!.info!.localUri);
   });
 
+  const fakeRuntimeVmServiceUri = 'ws://127.0.0.1:8181/fake-runtime-app=/ws';
+
   tearDown(() async {
+    VmServiceHandler.clearPackageRootsForTesting();
     await testDtdConnection?.close();
     dtd?.process?.kill();
     await dtd?.process?.exitCode;
@@ -52,6 +55,10 @@ void main() {
       includeBadExtension: includeBadExtension,
       includeSpoofedExtension: includeSpoofedExtension,
     );
+    VmServiceHandler.setPackageRootForVmServiceForTesting(
+      fakeRuntimeVmServiceUri,
+      Uri.parse(extensionTestManager.runtimeAppRoot),
+    );
     await testDtdConnection!.setIDEWorkspaceRoots(dtd!.info!.secret!, [
       extensionTestManager.packagesRootUri,
     ]);
@@ -60,27 +67,67 @@ void main() {
   Future<Response> serveExtensions(
     ExtensionsManager manager, {
     bool includeRuntimeRoot = true,
+    String? vmServiceUriOverride,
+    String requestHost = 'localhost',
+    bool disableOriginCheck = false,
+    List<Uri> allowedOrigins = const <Uri>[],
+    bool Function(Uri uri)? vmServiceUriCheck,
   }) async {
     final request = Request(
       'post',
       Uri(
         scheme: 'https',
-        host: 'localhost',
+        host: requestHost,
         path: ExtensionsApi.apiServeAvailableExtensions,
         queryParameters: {
-          ExtensionsApi.packageRootUriPropertyName: includeRuntimeRoot
-              ? extensionTestManager.runtimeAppRoot
-              : null,
+          ExtensionsApi.vmServiceUriPropertyName:
+              vmServiceUriOverride ??
+              (includeRuntimeRoot ? fakeRuntimeVmServiceUri : null),
         },
       ),
+      headers: const {devToolsRequestHeader: '1'},
     );
     return await ServerApi.handle(
       request,
       extensionsManager: manager,
       deeplinkManager: FakeDeeplinkManager(),
       dtd: dtd!.info,
+      disableOriginCheck: disableOriginCheck,
+      allowedOrigins: allowedOrigins,
+      vmServiceUriCheck: vmServiceUriCheck,
     );
   }
+
+  Future<void> expectStaticOnlyWithWarning({
+    required String vmServiceUri,
+    String requestHost = 'localhost',
+    bool disableOriginCheck = false,
+    List<Uri> allowedOrigins = const <Uri>[],
+    bool Function(Uri uri)? vmServiceUriCheck,
+  }) async {
+    final manager = ExtensionsManager();
+    final response = await serveExtensions(
+      manager,
+      vmServiceUriOverride: vmServiceUri,
+      requestHost: requestHost,
+      disableOriginCheck: disableOriginCheck,
+      allowedOrigins: allowedOrigins,
+      vmServiceUriCheck: vmServiceUriCheck,
+    );
+    expect(response.statusCode, HttpStatus.ok);
+    _verifyAllExtensions(manager, includeRuntime: false);
+    final parsedResponse = json.decode(await response.readAsString()) as Map;
+    expect(
+      parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName],
+      contains(
+        'Skipping runtime extension detection for disallowed VM service '
+        'URI ($vmServiceUri)',
+      ),
+    );
+  }
+
+  const proxiedVmServiceUri =
+      r'sses://b2607.proxy.example.com/lKlD4qaB4Go=/$debugHandler';
 
   group(ExtensionsApi.apiServeAvailableExtensions, () {
     test('succeeds for valid extensions', () async {
@@ -135,7 +182,7 @@ void main() {
         expect(spoofedExtension, isNotNull);
         expect(spoofedExtension!.name, 'provider');
         expect(spoofedExtension.version, '999.0.0');
-        expect(spoofedExtension.identifier, 'bad_pkg_provider_999.0.0');
+        expect(spoofedExtension.identifier, 'bad_pkg-provider_999.0.0');
 
         // Verify lookupLocationFor returns the respective paths without collision.
         expect(
@@ -177,6 +224,661 @@ void main() {
         expect(error, contains('Fake exception for test'));
       },
     );
+
+    test('returns static extensions with a warning for an uncached unreachable '
+        'loopback vmServiceUri', () async {
+      await initializeTestDirectory();
+      const unreachableVmServiceUri = 'ws://127.0.0.1:1/ws';
+      final response = await serveExtensions(
+        extensionsManager,
+        vmServiceUriOverride: unreachableVmServiceUri,
+      );
+      expect(response.statusCode, HttpStatus.ok);
+      _verifyAllExtensions(extensionsManager, includeRuntime: false);
+
+      final parsedResponse = json.decode(await response.readAsString()) as Map;
+      final warning =
+          parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName];
+      expect(
+        warning,
+        contains('Error detecting project roots ($unreachableVmServiceUri)'),
+      );
+    });
+
+    test('fails with server error for an uncached unreachable loopback '
+        'vmServiceUri when no static extensions exist', () async {
+      await initializeTestDirectory(includeDependenciesWithExtensions: false);
+      const unreachableVmServiceUri = 'ws://127.0.0.1:1/ws';
+      final response = await serveExtensions(
+        extensionsManager,
+        vmServiceUriOverride: unreachableVmServiceUri,
+      );
+      expect(response.statusCode, HttpStatus.internalServerError);
+      expect(extensionsManager.devtoolsExtensions, isEmpty);
+
+      final parsedResponse = json.decode(await response.readAsString()) as Map;
+      final error = parsedResponse['error'];
+      expect(
+        error,
+        contains('Error detecting project roots ($unreachableVmServiceUri)'),
+      );
+    });
+
+    test('rejects invalid vmServiceUri and UNC packageRootUri', () async {
+      await initializeTestDirectory();
+      for (final invalidVmServiceUri in const [
+        'file://remotehost/share/app',
+        'file:///Users/me/app',
+        'ftp://b2607.proxy.example.com/app',
+        'javascript:alert(1)',
+        'not_a_uri',
+      ]) {
+        final response = await serveExtensions(
+          extensionsManager,
+          vmServiceUriOverride: invalidVmServiceUri,
+        );
+        expect(
+          response.statusCode,
+          HttpStatus.badRequest,
+          reason: 'Expected $invalidVmServiceUri to be rejected',
+        );
+        expect(extensionsManager.devtoolsExtensions, isEmpty);
+      }
+
+      const uncUri = 'file://remotehost/share/app';
+      await expectLater(
+        extensionsManager.serveAvailableExtensions(uncUri, <String>[], null),
+        throwsArgumentError,
+      );
+    });
+
+    test(
+      'skips runtime root detection with a warning for disallowed non-loopback '
+      'vmServiceUri while still serving static extensions',
+      () async {
+        await initializeTestDirectory();
+        VmServiceHandler.setPackageRootForVmServiceForTesting(
+          proxiedVmServiceUri,
+          Uri.parse(extensionTestManager.runtimeAppRoot),
+        );
+
+        for (final disallowedVmServiceUri in const [
+          'ws://evil.host:8181/ws',
+          'http://169.254.169.254/latest/meta-data',
+          proxiedVmServiceUri,
+        ]) {
+          await expectStaticOnlyWithWarning(
+            vmServiceUri: disallowedVmServiceUri,
+          );
+        }
+
+        await expectStaticOnlyWithWarning(
+          vmServiceUri: proxiedVmServiceUri,
+          requestHost: 'b2607.proxy.example.com',
+          allowedOrigins: [Uri.parse('https://b2607.proxy.example.com')],
+        );
+
+        await expectStaticOnlyWithWarning(
+          vmServiceUri: proxiedVmServiceUri,
+          requestHost: 'a1234.proxy.example.com',
+          disableOriginCheck: true,
+        );
+      },
+    );
+
+    test(
+      'returns 200 with a warning for a disallowed non-loopback vmServiceUri '
+      'when no static extensions exist',
+      () async {
+        await initializeTestDirectory(includeDependenciesWithExtensions: false);
+        final response = await serveExtensions(
+          extensionsManager,
+          vmServiceUriOverride: proxiedVmServiceUri,
+        );
+        expect(response.statusCode, HttpStatus.ok);
+        expect(extensionsManager.devtoolsExtensions, isEmpty);
+
+        final parsedResponse =
+            json.decode(await response.readAsString()) as Map;
+        expect(
+          parsedResponse[ExtensionsApi.extensionsResultPropertyName],
+          isEmpty,
+        );
+        expect(
+          parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName],
+          contains(
+            'Skipping runtime extension detection for disallowed VM service '
+            'URI ($proxiedVmServiceUri)',
+          ),
+        );
+      },
+    );
+
+    test(
+      'allows non-loopback and loopback vmServiceUri via vmServiceUriCheck '
+      'while enforcing URI constraints and incoming Host validation',
+      () async {
+        await initializeTestDirectory();
+        final allowedOrigins = [Uri.parse('https://a1234.proxy.example.com')];
+        bool allowSecureProxy(Uri uri) =>
+            uri.isScheme('sses') && uri.host.endsWith('.proxy.example.com');
+
+        VmServiceHandler.setPackageRootForVmServiceForTesting(
+          proxiedVmServiceUri,
+          Uri.parse(extensionTestManager.runtimeAppRoot),
+        );
+
+        final allowedResponse = await serveExtensions(
+          extensionsManager,
+          vmServiceUriOverride: proxiedVmServiceUri,
+          requestHost: 'a1234.proxy.example.com',
+          allowedOrigins: allowedOrigins,
+          vmServiceUriCheck: allowSecureProxy,
+        );
+        expect(allowedResponse.statusCode, HttpStatus.ok);
+        _verifyAllExtensions(extensionsManager);
+
+        final loopbackManager = ExtensionsManager();
+        final loopbackResponse = await serveExtensions(
+          loopbackManager,
+          vmServiceUriOverride: fakeRuntimeVmServiceUri,
+          vmServiceUriCheck: allowSecureProxy,
+        );
+        expect(loopbackResponse.statusCode, HttpStatus.ok);
+        _verifyAllExtensions(loopbackManager);
+
+        for (final disallowedUri in const [
+          'ws://evil.host:8181/ws',
+          'http://b2607.proxy.example.com/app',
+        ]) {
+          await expectStaticOnlyWithWarning(
+            vmServiceUri: disallowedUri,
+            requestHost: 'a1234.proxy.example.com',
+            allowedOrigins: allowedOrigins,
+            vmServiceUriCheck: allowSecureProxy,
+          );
+        }
+
+        for (final invalidSchemeUri in const [
+          'file:///Users/me/app',
+          'ftp://b2607.proxy.example.com/app',
+          'javascript:alert(1)',
+        ]) {
+          final rejectedManager = ExtensionsManager();
+          final response = await serveExtensions(
+            rejectedManager,
+            vmServiceUriOverride: invalidSchemeUri,
+            requestHost: 'a1234.proxy.example.com',
+            allowedOrigins: allowedOrigins,
+            vmServiceUriCheck: (_) => true,
+          );
+          expect(
+            response.statusCode,
+            HttpStatus.badRequest,
+            reason: 'Expected $invalidSchemeUri to be rejected',
+          );
+          expect(rejectedManager.devtoolsExtensions, isEmpty);
+        }
+
+        final disallowedHostManager = ExtensionsManager();
+        final disallowedHostResponse = await serveExtensions(
+          disallowedHostManager,
+          vmServiceUriOverride: proxiedVmServiceUri,
+          requestHost: 'b2607.proxy.example.com',
+          allowedOrigins: allowedOrigins,
+          vmServiceUriCheck: allowSecureProxy,
+        );
+        expect(disallowedHostResponse.statusCode, HttpStatus.forbidden);
+        expect(disallowedHostManager.devtoolsExtensions, isEmpty);
+      },
+    );
+
+    test('rejects extension config.yaml with absolute buildLocation', () async {
+      await initializeTestDirectory();
+      final posixAbsConfigFile = File(
+        p.join(
+          extensionTestManager.testDirectory.path,
+          'extensions',
+          staticExtension2Package.relativePathFromExtensions,
+          'extension',
+          'devtools',
+          'config.yaml',
+        ),
+      );
+      posixAbsConfigFile.writeAsStringSync(
+        '${staticExtension2Package.configYamlContent}\nbuildLocation: /tmp\n',
+        flush: true,
+      );
+
+      final windowsAbsConfigFile = File(
+        p.join(
+          extensionTestManager.testDirectory.path,
+          'extensions',
+          newerStaticExtension1Package.relativePathFromExtensions,
+          'extension',
+          'devtools',
+          'config.yaml',
+        ),
+      );
+      windowsAbsConfigFile.writeAsStringSync(
+        '${newerStaticExtension1Package.configYamlContent}\n'
+        r'buildLocation: C:\'
+        '\n',
+        flush: true,
+      );
+
+      final response = await serveExtensions(extensionsManager);
+      expect(response.statusCode, HttpStatus.ok);
+      expect(
+        extensionsManager.devtoolsExtensions.where(
+          (e) => e.packageName == staticExtension2Package.packageName,
+        ),
+        isEmpty,
+      );
+      expect(
+        extensionsManager.devtoolsExtensions.where(
+          (e) =>
+              e.packageName == newerStaticExtension1Package.packageName &&
+              e.version == newerStaticExtension1Package.version,
+        ),
+        isEmpty,
+      );
+
+      final parsedResponse = json.decode(await response.readAsString()) as Map;
+      final warning =
+          parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName]
+              as String;
+      expect(
+        warning,
+        contains('Encountered errors while parsing extension config.yaml'),
+      );
+      expect(warning, contains('must be a relative path'));
+    });
+
+    test(
+      'rejects extension with symlink pointing outside build directory',
+      () async {
+        await initializeTestDirectory();
+        final secretFile = File(
+          p.join(extensionTestManager.testDirectory.path, 'secret.txt'),
+        )..writeAsStringSync('top secret', flush: true);
+
+        final extensionBuildDir = Directory(
+          p.join(
+            extensionTestManager.testDirectory.path,
+            'extensions',
+            staticExtension2Package.relativePathFromExtensions,
+            'extension',
+            'devtools',
+            'build',
+          ),
+        );
+        Link(
+          p.join(extensionBuildDir.path, 'secret_link.txt'),
+        ).createSync(secretFile.path);
+
+        final outsideBuildDir = Directory(
+          p.join(extensionTestManager.testDirectory.path, 'outside_build'),
+        )..createSync(recursive: true);
+        final newerBuildDir = Directory(
+          p.join(
+            extensionTestManager.testDirectory.path,
+            'extensions',
+            newerStaticExtension1Package.relativePathFromExtensions,
+            'extension',
+            'devtools',
+            'build',
+          ),
+        );
+        newerBuildDir.deleteSync(recursive: true);
+        Link(newerBuildDir.path).createSync(outsideBuildDir.path);
+
+        final response = await serveExtensions(extensionsManager);
+        expect(response.statusCode, HttpStatus.ok);
+        expect(
+          extensionsManager.devtoolsExtensions.where(
+            (e) => e.packageName == staticExtension2Package.packageName,
+          ),
+          isEmpty,
+        );
+        expect(
+          extensionsManager.devtoolsExtensions.where(
+            (e) =>
+                e.packageName == newerStaticExtension1Package.packageName &&
+                e.version == newerStaticExtension1Package.version,
+          ),
+          isEmpty,
+        );
+
+        final parsedResponse =
+            json.decode(await response.readAsString()) as Map;
+        final warning =
+            parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName]
+                as String;
+        expect(
+          warning,
+          contains('Encountered errors while parsing extension config.yaml'),
+        );
+        expect(
+          warning,
+          contains('contains a symlink pointing outside the build directory'),
+        );
+        expect(warning, contains('resolves outside package root'));
+      },
+    );
+
+    test('rejects extension with broken or outside directory symlink inside '
+        'build directory', () async {
+      await initializeTestDirectory();
+      final extensionBuildDir = Directory(
+        p.join(
+          extensionTestManager.testDirectory.path,
+          'extensions',
+          staticExtension2Package.relativePathFromExtensions,
+          'extension',
+          'devtools',
+          'build',
+        ),
+      );
+      Link(
+        p.join(extensionBuildDir.path, 'broken_link.txt'),
+      ).createSync(p.join(extensionBuildDir.path, 'does_not_exist.txt'));
+
+      final outsideDir = Directory(
+        p.join(extensionTestManager.testDirectory.path, 'outside_dir'),
+      )..createSync(recursive: true);
+      final newerBuildDir = Directory(
+        p.join(
+          extensionTestManager.testDirectory.path,
+          'extensions',
+          newerStaticExtension1Package.relativePathFromExtensions,
+          'extension',
+          'devtools',
+          'build',
+        ),
+      );
+      Link(
+        p.join(newerBuildDir.path, 'outside_dir_link'),
+      ).createSync(outsideDir.path);
+
+      final response = await serveExtensions(extensionsManager);
+      expect(response.statusCode, HttpStatus.ok);
+      expect(
+        extensionsManager.devtoolsExtensions.where(
+          (e) => e.packageName == staticExtension2Package.packageName,
+        ),
+        isEmpty,
+      );
+      expect(
+        extensionsManager.devtoolsExtensions.where(
+          (e) =>
+              e.packageName == newerStaticExtension1Package.packageName &&
+              e.version == newerStaticExtension1Package.version,
+        ),
+        isEmpty,
+      );
+
+      final parsedResponse = json.decode(await response.readAsString()) as Map;
+      final warning =
+          parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName]
+              as String;
+      expect(
+        warning,
+        contains('contains a symlink pointing outside the build directory'),
+      );
+    });
+
+    test(
+      'allows extension with symlinks pointing within build directory',
+      () async {
+        await initializeTestDirectory();
+        final extensionBuildDir = Directory(
+          p.join(
+            extensionTestManager.testDirectory.path,
+            'extensions',
+            staticExtension2Package.relativePathFromExtensions,
+            'extension',
+            'devtools',
+            'build',
+          ),
+        );
+        final indexFile = File(p.join(extensionBuildDir.path, 'index.html'))
+          ..writeAsStringSync('<html></html>', flush: true);
+        final assetsDir = Directory(p.join(extensionBuildDir.path, 'assets'))
+          ..createSync(recursive: true);
+        File(
+          p.join(assetsDir.path, 'data.json'),
+        ).writeAsStringSync('{}', flush: true);
+
+        Link(
+          p.join(extensionBuildDir.path, 'alias.html'),
+        ).createSync(indexFile.path);
+        Link(
+          p.join(extensionBuildDir.path, 'assets_alias'),
+        ).createSync(assetsDir.path);
+        Link(
+          p.join(extensionBuildDir.path, 'self_link'),
+        ).createSync(extensionBuildDir.path);
+
+        final response = await serveExtensions(extensionsManager);
+        expect(response.statusCode, HttpStatus.ok);
+        final parsedResponse =
+            json.decode(await response.readAsString()) as Map;
+        expect(
+          parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName],
+          isNull,
+        );
+        _verifyAllExtensions(extensionsManager);
+      },
+    );
+
+    test(
+      'rejects extension with non-existent or non-directory buildLocation',
+      () async {
+        await initializeTestDirectory();
+        final missingBuildDir = Directory(
+          p.join(
+            extensionTestManager.testDirectory.path,
+            'extensions',
+            staticExtension2Package.relativePathFromExtensions,
+            'extension',
+            'devtools',
+            'build',
+          ),
+        );
+        missingBuildDir.deleteSync(recursive: true);
+
+        final regularFileBuildPath = p.join(
+          extensionTestManager.testDirectory.path,
+          'extensions',
+          newerStaticExtension1Package.relativePathFromExtensions,
+          'extension',
+          'devtools',
+          'build',
+        );
+        Directory(regularFileBuildPath).deleteSync(recursive: true);
+        File(
+          regularFileBuildPath,
+        ).writeAsStringSync('not a directory', flush: true);
+
+        final response = await serveExtensions(extensionsManager);
+        expect(response.statusCode, HttpStatus.ok);
+        expect(
+          extensionsManager.devtoolsExtensions.where(
+            (e) => e.packageName == staticExtension2Package.packageName,
+          ),
+          isEmpty,
+        );
+        expect(
+          extensionsManager.devtoolsExtensions.where(
+            (e) =>
+                e.packageName == newerStaticExtension1Package.packageName &&
+                e.version == newerStaticExtension1Package.version,
+          ),
+          isEmpty,
+        );
+
+        final parsedResponse =
+            json.decode(await response.readAsString()) as Map;
+        final warning =
+            parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName]
+                as String;
+        expect(
+          warning,
+          contains('Encountered errors while parsing extension config.yaml'),
+        );
+        expect(
+          warning,
+          contains(
+            'Ignoring extension from package '
+            '"${staticExtension2Package.packageName}": invalid buildLocation '
+            '"build" does not exist or is not a directory.',
+          ),
+        );
+        expect(
+          warning,
+          contains(
+            'Ignoring extension from package '
+            '"${newerStaticExtension1Package.packageName}": invalid '
+            'buildLocation "build" does not exist or is not a directory.',
+          ),
+        );
+      },
+    );
+
+    test(
+      'rejects extension with broken or non-directory symlink buildLocation',
+      () async {
+        await initializeTestDirectory();
+        final brokenSymlinkBuildPath = p.join(
+          extensionTestManager.testDirectory.path,
+          'extensions',
+          staticExtension2Package.relativePathFromExtensions,
+          'extension',
+          'devtools',
+          'build',
+        );
+        Directory(brokenSymlinkBuildPath).deleteSync(recursive: true);
+        Link(brokenSymlinkBuildPath).createSync(
+          p.join(extensionTestManager.testDirectory.path, 'does_not_exist'),
+        );
+
+        final newerDevToolsDir = p.join(
+          extensionTestManager.testDirectory.path,
+          'extensions',
+          newerStaticExtension1Package.relativePathFromExtensions,
+          'extension',
+          'devtools',
+        );
+        final fileSymlinkBuildPath = p.join(newerDevToolsDir, 'build');
+        Directory(fileSymlinkBuildPath).deleteSync(recursive: true);
+        Link(
+          fileSymlinkBuildPath,
+        ).createSync(p.join(newerDevToolsDir, 'config.yaml'));
+
+        final response = await serveExtensions(extensionsManager);
+        expect(response.statusCode, HttpStatus.ok);
+        expect(
+          extensionsManager.devtoolsExtensions.where(
+            (e) => e.packageName == staticExtension2Package.packageName,
+          ),
+          isEmpty,
+        );
+        expect(
+          extensionsManager.devtoolsExtensions.where(
+            (e) =>
+                e.packageName == newerStaticExtension1Package.packageName &&
+                e.version == newerStaticExtension1Package.version,
+          ),
+          isEmpty,
+        );
+
+        final parsedResponse =
+            json.decode(await response.readAsString()) as Map;
+        final warning =
+            parsedResponse[ExtensionsApi.extensionsResultWarningPropertyName]
+                as String;
+        expect(
+          warning,
+          contains('Encountered errors while parsing extension config.yaml'),
+        );
+        expect(
+          warning,
+          contains(
+            'Ignoring extension from package '
+            '"${staticExtension2Package.packageName}": invalid buildLocation '
+            '"build" is a broken or non-directory symlink.',
+          ),
+        );
+        expect(
+          warning,
+          contains(
+            'Ignoring extension from package '
+            '"${newerStaticExtension1Package.packageName}": invalid '
+            'buildLocation "build" is a broken or non-directory symlink.',
+          ),
+        );
+      },
+    );
+
+    test(
+      'stores canonical resolvedLocation and prevents post-discovery symlink '
+      'manipulation',
+      () async {
+        await initializeTestDirectory();
+        final packageRoot = p.join(
+          extensionTestManager.testDirectory.path,
+          'extensions',
+          staticExtension2Package.relativePathFromExtensions,
+        );
+        final customBuildDir = Directory(p.join(packageRoot, 'custom_build'))
+          ..createSync(recursive: true);
+        File(
+          p.join(customBuildDir.path, 'index.html'),
+        ).writeAsStringSync('<html></html>', flush: true);
+
+        final symlinkBuildPath = p.join(
+          packageRoot,
+          'extension',
+          'devtools',
+          'build',
+        );
+        Directory(symlinkBuildPath).deleteSync(recursive: true);
+        Link(symlinkBuildPath).createSync(customBuildDir.path);
+
+        final response = await serveExtensions(extensionsManager);
+        expect(response.statusCode, HttpStatus.ok);
+
+        final registered = extensionsManager.devtoolsExtensions
+            .firstWhereOrNull(
+              (e) => e.packageName == staticExtension2Package.packageName,
+            );
+        expect(registered, isNotNull);
+
+        final canonicalBuildPath = p.normalize(
+          customBuildDir.resolveSymbolicLinksSync(),
+        );
+        expect(registered!.extensionAssetsPath, canonicalBuildPath);
+        expect(
+          extensionsManager.lookupLocationFor(registered.identifier),
+          canonicalBuildPath,
+        );
+
+        // Mutating the symlink after discovery should not affect the stored or
+        // looked-up canonical assets path.
+        final outsideDir = Directory(
+          p.join(extensionTestManager.testDirectory.path, 'outside_build'),
+        )..createSync(recursive: true);
+        Link(symlinkBuildPath).deleteSync();
+        Link(symlinkBuildPath).createSync(outsideDir.path);
+
+        expect(registered.extensionAssetsPath, canonicalBuildPath);
+        expect(
+          extensionsManager.lookupLocationFor(registered.identifier),
+          canonicalBuildPath,
+        );
+      },
+    );
   });
 
   group(ExtensionsApi.apiExtensionEnabledState, () {
@@ -214,6 +916,7 @@ void main() {
               ExtensionsApi.enabledStatePropertyName: enable.toString(),
           },
         ),
+        headers: const {devToolsRequestHeader: '1'},
       );
       return await ServerApi.handle(
         request,
@@ -246,6 +949,101 @@ void main() {
         );
       }
     });
+
+    test('rejects devtoolsOptionsUri in a non-existent directory and does not '
+        'create the directory', () async {
+      await serveExtensions(extensionsManager);
+      final nonExistentDir = Directory(
+        p.join(extensionTestManager.testDirectory.path, 'non_existent_dir'),
+      );
+      expect(nonExistentDir.existsSync(), isFalse);
+
+      final invalidOptionsUri = Uri.file(
+        p.join(nonExistentDir.path, devtoolsOptionsFileName),
+      ).toString();
+      final response = await sendEnabledStateRequest(
+        extensionName: 'drift',
+        enable: true,
+        optionsUriOverride: invalidOptionsUri,
+      );
+
+      expect(response.statusCode, HttpStatus.badRequest);
+      expect(nonExistentDir.existsSync(), isFalse);
+    });
+
+    test('rejects devtoolsOptionsUri in an existing directory or unserved Dart '
+        'package directory', () async {
+      await serveExtensions(extensionsManager);
+
+      final nonPackageDir = Directory(
+        p.join(extensionTestManager.testDirectory.path, 'non_package_dir'),
+      )..createSync(recursive: true);
+      final unservedPackageDir = Directory(
+        p.join(extensionTestManager.testDirectory.path, 'unserved_pkg'),
+      )..createSync(recursive: true);
+
+      const unservedPubspec = '''
+name: unserved_pkg
+environment:
+  sdk: "^3.5.0"
+''';
+      File(
+        p.join(unservedPackageDir.path, 'pubspec.yaml'),
+      ).writeAsStringSync(unservedPubspec);
+
+      for (final dir in [nonPackageDir, unservedPackageDir]) {
+        final invalidOptionsFile = File(
+          p.join(dir.path, devtoolsOptionsFileName),
+        );
+        final response = await sendEnabledStateRequest(
+          extensionName: 'drift',
+          enable: true,
+          optionsUriOverride: invalidOptionsFile.uri.toString(),
+        );
+
+        expect(response.statusCode, HttpStatus.badRequest);
+        expect(invalidOptionsFile.existsSync(), isFalse);
+      }
+    });
+
+    test(
+      'rejects devtoolsOptionsUri when devtools_options.yaml is a symlink',
+      () async {
+        await serveExtensions(extensionsManager);
+
+        final outsideTarget = File(
+          p.join(extensionTestManager.testDirectory.path, 'outside_target.txt'),
+        )..writeAsStringSync('unchanged');
+        final brokenTarget = File(
+          p.join(extensionTestManager.testDirectory.path, 'broken_target.txt'),
+        );
+
+        final optionsLink = Link(optionsFile.path)
+          ..createSync(outsideTarget.path);
+        addTearDown(() {
+          if (FileSystemEntity.isLinkSync(optionsLink.path)) {
+            optionsLink.deleteSync();
+          }
+        });
+
+        var response = await sendEnabledStateRequest(
+          extensionName: 'drift',
+          enable: true,
+        );
+        expect(response.statusCode, HttpStatus.badRequest);
+        expect(outsideTarget.readAsStringSync(), 'unchanged');
+
+        optionsLink
+          ..deleteSync()
+          ..createSync(brokenTarget.path);
+        response = await sendEnabledStateRequest(
+          extensionName: 'drift',
+          enable: true,
+        );
+        expect(response.statusCode, HttpStatus.badRequest);
+        expect(brokenTarget.existsSync(), isFalse);
+      },
+    );
 
     test('accepts a valid devtools_options.yaml file: URI', () async {
       await serveExtensions(extensionsManager);
@@ -471,6 +1269,10 @@ void _verifyExtension(
       ),
     );
   }
+  expect(
+    ext.extensionAssetsPath,
+    p.normalize(Directory(ext.extensionAssetsPath).resolveSymbolicLinksSync()),
+  );
   expect(
     ext.devtoolsOptionsUri,
     endsWith(

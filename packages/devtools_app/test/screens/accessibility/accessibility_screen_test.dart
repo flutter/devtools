@@ -1,13 +1,16 @@
-// Copyright 2026 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2026, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 @TestOn('vm')
 library;
 
+import 'dart:convert';
 import 'dart:ui' show SemanticsFlag;
 
 import 'package:devtools_app/devtools_app.dart';
+import 'package:devtools_app_shared/service_extensions.dart'
+    show showSemanticsDebugger;
 import 'package:devtools_app_shared/ui.dart';
 import 'package:devtools_app_shared/utils.dart';
 import 'package:devtools_test/devtools_test.dart';
@@ -16,9 +19,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mockito/mockito.dart';
 
+import '../../test_infra/utils/view_metrics_override_utils.dart';
+
 void main() {
   late AccessibilityScreen screen;
   late AccessibilityController controller;
+  late FakeViewMetricsOverrideExtension fakeExtension;
+  late FakeServiceExtensionManager extensionManager;
   const windowSize = Size(1000.0, 1000.0);
 
   group('Accessibility Screen', () {
@@ -31,8 +38,32 @@ void main() {
       );
     }
 
+    /// Finds [text] in the row of the text scale override, because the
+    /// brightness dropdown can show the same text.
+    Finder findInTextScaleRow(String text) {
+      return find.descendant(
+        of: find.ancestor(
+          of: find.text('Text Scale'),
+          matching: find.byType(Wrap),
+        ),
+        matching: find.text(text),
+      );
+    }
+
+    /// Registers the service extension of the Screen Reader Debugger switch, as
+    /// the binding of a debug Flutter app does, and sends the first frame.
+    Future<void> registerScreenReader() async {
+      await extensionManager.fakeAddServiceExtension(
+        showSemanticsDebugger.extension,
+      );
+      await extensionManager.fakeFrame();
+    }
+
     setUp(() {
-      final fakeServiceConnection = FakeServiceConnectionManager();
+      final fakeServiceConnection = ViewMetricsOverrideServiceConnection();
+      fakeExtension = fakeServiceConnection.extension;
+      extensionManager =
+          fakeServiceConnection.serviceManager.serviceExtensionManager;
       when(
         fakeServiceConnection.serviceManager.connectedApp!.isFlutterWebAppNow,
       ).thenReturn(false);
@@ -111,7 +142,7 @@ void main() {
         // Text Scale controls
         expect(find.text('Text Scale'), findsOneWidget);
         expect(find.text('Scale the system font size.'), findsOneWidget);
-        expect(find.text('1.00x'), findsOneWidget);
+        expect(findInTextScaleRow('System Default'), findsOneWidget);
         expect(find.byType(Slider), findsOneWidget);
 
         // Switches
@@ -134,19 +165,21 @@ void main() {
       },
     );
 
+    Finder findSwitchFor(String label) {
+      return find.descendant(
+        of: find.ancestor(of: find.text(label), matching: find.byType(Row)),
+        matching: find.byType(Switch),
+      );
+    }
+
     testWidgetsWithWindowSize(
-      'interacting with override controls updates controller state',
+      'interacting with override controls updates the app and the controller',
       windowSize,
       (WidgetTester tester) async {
         await pumpAccessibilityScreen(tester);
+        await fakeExtension.register();
+        await registerScreenReader();
         await tester.pumpAndSettle();
-
-        Finder findSwitchFor(String label) {
-          return find.descendant(
-            of: find.ancestor(of: find.text(label), matching: find.byType(Row)),
-            matching: find.byType(Switch),
-          );
-        }
 
         // 1. Test Brightness Dropdown
         expect(controller.brightness.value, BrightnessOverride.system);
@@ -175,6 +208,11 @@ void main() {
         await tester.tap(screenReaderSwitch);
         await tester.pumpAndSettle();
         expect(controller.screenReader.value, isTrue);
+        expect(
+          extensionManager.extensionValueOnDevice[showSemanticsDebugger
+              .extension],
+          isTrue,
+        );
 
         // 4. Test High Contrast Switch
         expect(controller.highContrast.value, isFalse);
@@ -184,6 +222,382 @@ void main() {
         await tester.tap(highContrastSwitch);
         await tester.pumpAndSettle();
         expect(controller.highContrast.value, isTrue);
+
+        // Brightness and the Screen Reader Debugger switch do not go through
+        // ext.flutter.viewMetricsOverride.
+        expect(fakeExtension.registry, {
+          '0': {'boldText': true, 'highContrast': true},
+        });
+
+        // Turning a switch off lets the app use the setting of the platform.
+        await tester.tap(boldTextSwitch);
+        await tester.pumpAndSettle();
+        expect(controller.boldText.value, isFalse);
+        expect(fakeExtension.registry['0'], {'highContrast': true});
+      },
+    );
+
+    testWidgetsWithWindowSize(
+      'disables the overrides and explains why while the app does not support them',
+      windowSize,
+      (WidgetTester tester) async {
+        await pumpAccessibilityScreen(tester);
+        await tester.pumpAndSettle();
+
+        final unavailableMessage = find.textContaining('unavailable');
+        final allUnavailableMessage = find.textContaining(
+          'Text scale, bold text, high contrast and the screen reader debugger '
+          'are unavailable',
+        );
+        final screenReaderSwitch = findSwitchFor('Screen Reader Debugger');
+        final screenReaderTop = tester.getTopLeft(screenReaderSwitch).dy;
+        Color? textColor(Finder text) => tester.widget<Text>(text).style?.color;
+        for (final label in ['Bold Text', 'High Contrast']) {
+          expect(tester.widget<Switch>(findSwitchFor(label)).onChanged, isNull);
+        }
+        expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
+        expect(unavailableMessage, findsOneWidget);
+        expect(allUnavailableMessage, findsOneWidget);
+        expect(
+          tester.getTopLeft(unavailableMessage).dy,
+          greaterThan(tester.getBottomLeft(screenReaderSwitch).dy),
+        );
+        // The text of the disabled controls is dimmed. Brightness is always
+        // enabled.
+        final enabledColor = textColor(find.text('Brightness'));
+        final textOfDisabledControls = [
+          find.text('Text Scale'),
+          findInTextScaleRow('System Default'),
+          find.text('Bold Text'),
+          find.text('High Contrast'),
+        ];
+        for (final text in textOfDisabledControls) {
+          expect(textColor(text), isNot(enabledColor));
+        }
+
+        // The controls are enabled once the app registers the extension, and
+        // the Screen Reader Debugger switch stays in place.
+        await fakeExtension.register();
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<Switch>(findSwitchFor('Bold Text')).onChanged,
+          isNotNull,
+        );
+        expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNotNull);
+        expect(unavailableMessage, findsOneWidget);
+        expect(
+          find.textContaining('The screen reader debugger is unavailable'),
+          findsOneWidget,
+        );
+        expect(tester.getTopLeft(screenReaderSwitch).dy, screenReaderTop);
+        for (final text in textOfDisabledControls) {
+          expect(textColor(text), enabledColor);
+        }
+
+        // Registering the screen reader debugger hides the notice, and exiting
+        // the main isolate restores the single combined notice without moving
+        // the switch.
+        await registerScreenReader();
+        await tester.pumpAndSettle();
+        expect(unavailableMessage, findsNothing);
+        expect(tester.getTopLeft(screenReaderSwitch).dy, screenReaderTop);
+
+        fakeExtension.exitMainIsolate();
+        await tester.pumpAndSettle();
+        expect(unavailableMessage, findsOneWidget);
+        expect(allUnavailableMessage, findsOneWidget);
+        expect(tester.getTopLeft(screenReaderSwitch).dy, screenReaderTop);
+      },
+    );
+
+    testWidgetsWithWindowSize(
+      'a switch shows its new value until the app answers',
+      windowSize,
+      (WidgetTester tester) async {
+        await pumpAccessibilityScreen(tester);
+        await fakeExtension.register();
+        await tester.pumpAndSettle();
+
+        // The app does not answer, as while it is paused at a breakpoint.
+        fakeExtension.holdCalls = true;
+        final boldTextSwitch = findSwitchFor('Bold Text');
+        await tester.ensureVisible(boldTextSwitch);
+        await tester.pumpAndSettle();
+        await tester.tap(boldTextSwitch);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(boldTextSwitch).value, isTrue);
+        expect(controller.boldText.value, isFalse);
+        expect(fakeExtension.registry, isEmpty);
+
+        // A hot restart ends the write, and the switch shows what the app
+        // reports again.
+        fakeExtension.holdCalls = false;
+        await fakeExtension.hotRestart();
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(boldTextSwitch).value, isFalse);
+      },
+    );
+
+    testWidgetsWithWindowSize(
+      'disables the Screen Reader Debugger switch and explains why while the app cannot show the debugger',
+      windowSize,
+      (WidgetTester tester) async {
+        await pumpAccessibilityScreen(tester);
+        await tester.pumpAndSettle();
+
+        final label = find.text('Screen Reader Debugger');
+        final screenReaderSwitch = findSwitchFor('Screen Reader Debugger');
+        final unavailableMessage = find.textContaining('unavailable');
+        Color? textColor(Finder text) => tester.widget<Text>(text).style?.color;
+        // Brightness is always enabled.
+        final enabledColor = textColor(find.text('Brightness'));
+        expect(tester.widget<Switch>(screenReaderSwitch).onChanged, isNull);
+        expect(textColor(label), isNot(enabledColor));
+        expect(unavailableMessage, findsOneWidget);
+        expect(
+          find.textContaining('screen reader debugger are unavailable'),
+          findsOneWidget,
+        );
+
+        // The switch is enabled once the app registers the extension, leaving
+        // only the still-unavailable view metrics overrides in the notice.
+        await registerScreenReader();
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(screenReaderSwitch).onChanged, isNotNull);
+        expect(textColor(label), enabledColor);
+        expect(unavailableMessage, findsOneWidget);
+        expect(
+          find.textContaining(
+            'Text scale, bold text and high contrast are unavailable',
+          ),
+          findsOneWidget,
+        );
+
+        // It shows the debugger that another tool turns on.
+        expect(tester.widget<Switch>(screenReaderSwitch).value, isFalse);
+        extensionManager.fakeServiceExtensionStateChanged(
+          showSemanticsDebugger.extension,
+          'true',
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(screenReaderSwitch).value, isTrue);
+      },
+    );
+
+    testWidgetsWithWindowSize(
+      'the Screen Reader Debugger switch shows its new value until the app answers',
+      windowSize,
+      (WidgetTester tester) async {
+        await pumpAccessibilityScreen(tester);
+        await registerScreenReader();
+        await tester.pumpAndSettle();
+
+        // The app does not answer, as while it is paused at a breakpoint.
+        extensionManager.holdCalls = true;
+        final screenReaderSwitch = findSwitchFor('Screen Reader Debugger');
+        await tester.ensureVisible(screenReaderSwitch);
+        await tester.pumpAndSettle();
+        await tester.tap(screenReaderSwitch);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(screenReaderSwitch).value, isTrue);
+        expect(controller.screenReader.value, isFalse);
+
+        // A hot restart ends the change, and the switch shows what the app
+        // reports again.
+        fakeExtension.exitMainIsolate();
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(screenReaderSwitch).value, isFalse);
+      },
+    );
+
+    testWidgetsWithWindowSize(
+      'text scale shows the override of the app, and the slider and reset change it',
+      windowSize,
+      (WidgetTester tester) async {
+        fakeExtension.registry['0'] = {
+          'textScaling': [
+            [1.0, 4.0],
+          ],
+        };
+        await pumpAccessibilityScreen(tester);
+        await fakeExtension.register();
+        await tester.pumpAndSettle();
+
+        // The slider stays within its range.
+        expect(find.text('4.00x'), findsOneWidget);
+        expect(tester.widget<Slider>(find.byType(Slider)).value, 3.0);
+
+        await tester.drag(find.byType(Slider), const Offset(-1000, 0));
+        await tester.pumpAndSettle();
+        expect(find.text('0.50x'), findsOneWidget);
+        expect(fakeExtension.registry['0'], {
+          'textScaling': [
+            [1, 0.5],
+          ],
+        });
+
+        await tester.tap(find.byIcon(Icons.restart_alt));
+        await tester.pumpAndSettle();
+        expect(findInTextScaleRow('System Default'), findsOneWidget);
+        expect(fakeExtension.registry, isEmpty);
+
+        // The row follows the app again once the app has answered.
+        fakeExtension.callFromOtherClient({
+          'viewId': '0',
+          'overrides': jsonEncode({
+            'textScaling': [
+              [1, 2],
+            ],
+          }),
+        });
+        await tester.pumpAndSettle();
+        expect(find.text('2.00x'), findsOneWidget);
+      },
+    );
+
+    testWidgetsWithWindowSize(
+      'text scale shows the value of the slider or the reset until the app answers',
+      windowSize,
+      (WidgetTester tester) async {
+        await pumpAccessibilityScreen(tester);
+        await fakeExtension.register();
+        await tester.pumpAndSettle();
+        bool resetEnabled() =>
+            tester
+                .widget<IconButton>(
+                  find.widgetWithIcon(IconButton, Icons.restart_alt),
+                )
+                .onPressed !=
+            null;
+        expect(resetEnabled(), isFalse);
+
+        // The app does not answer, as while it is paused at a breakpoint.
+        fakeExtension.holdCalls = true;
+        await tester.drag(find.byType(Slider), const Offset(1000, 0));
+        await tester.pumpAndSettle();
+        expect(findInTextScaleRow('3.00x'), findsOneWidget);
+        expect(resetEnabled(), isTrue);
+
+        // The reset replaces the value that the slider left in the row.
+        await tester.tap(find.byIcon(Icons.restart_alt));
+        await tester.pumpAndSettle();
+        expect(findInTextScaleRow('System Default'), findsOneWidget);
+        expect(tester.widget<Slider>(find.byType(Slider)).value, 1.0);
+        expect(resetEnabled(), isFalse);
+        expect(fakeExtension.registry, isEmpty);
+
+        // A hot restart ends the writes, and the row shows what the app
+        // reports again.
+        fakeExtension.holdCalls = false;
+        await fakeExtension.hotRestart();
+        fakeExtension.registry['0'] = {
+          'textScaling': [
+            [1.0, 2.0],
+          ],
+        };
+        await tester.pumpAndSettle();
+        expect(findInTextScaleRow('2.00x'), findsOneWidget);
+      },
+    );
+
+    testWidgetsWithWindowSize(
+      'text scale forgets a dragged value when the overrides become unavailable',
+      windowSize,
+      (WidgetTester tester) async {
+        await pumpAccessibilityScreen(tester);
+        await fakeExtension.register();
+        await tester.pumpAndSettle();
+
+        final drag = await tester.startGesture(
+          tester.getCenter(find.byType(Slider)),
+        );
+        await drag.moveBy(const Offset(1000, 0));
+        await tester.pump();
+        expect(findInTextScaleRow('3.00x'), findsOneWidget);
+
+        // The app exits during the drag, and the disabled slider does not
+        // report the end of the drag.
+        fakeExtension.exitMainIsolate();
+        await tester.pump();
+        expect(findInTextScaleRow('System Default'), findsOneWidget);
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(findInTextScaleRow('System Default'), findsOneWidget);
+      },
+    );
+
+    testWidgets('the text scale value wraps below its label in a narrow pane', (
+      WidgetTester tester,
+    ) async {
+      final paneWidth = ValueNotifier<double>(800);
+      addTearDown(paneWidth.dispose);
+      await tester.pumpWidget(
+        wrapWithControllers(
+          Align(
+            alignment: Alignment.topLeft,
+            child: ValueListenableBuilder<double>(
+              valueListenable: paneWidth,
+              builder: (context, width, pane) =>
+                  SizedBox(width: width, child: pane),
+              child: const AccessibilityOverridesPane(),
+            ),
+          ),
+          accessibility: controller,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final description = find.text('Scale the system font size.');
+      final value = findInTextScaleRow('System Default');
+
+      // In a wide pane, the value and the reset button are at the end of the
+      // line of the label.
+      expect(
+        tester.getTopLeft(value).dy,
+        lessThan(tester.getBottomLeft(description).dy),
+      );
+      expect(
+        tester
+            .getTopRight(find.widgetWithIcon(IconButton, Icons.restart_alt))
+            .dx,
+        tester.getTopRight(find.byType(Slider)).dx,
+      );
+
+      // In a narrow pane, they wrap below the label, and nothing overflows.
+      paneWidth.value = 200;
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(value).dy,
+        greaterThan(tester.getBottomLeft(description).dy),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'the disabled Screen Reader Debugger switch and its message fit a narrow pane',
+      (WidgetTester tester) async {
+        const paneWidth = 200.0;
+        await tester.pumpWidget(
+          wrapWithControllers(
+            const Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: paneWidth,
+                child: AccessibilityOverridesPane(),
+              ),
+            ),
+            accessibility: controller,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final message = find.textContaining('unavailable');
+        expect(message, findsOneWidget);
+        expect(tester.getSize(message).width, lessThan(paneWidth));
+        expect(
+          tester.getTopRight(findSwitchFor('Screen Reader Debugger')).dx,
+          lessThan(paneWidth),
+        );
+        expect(tester.takeException(), isNull);
       },
     );
 

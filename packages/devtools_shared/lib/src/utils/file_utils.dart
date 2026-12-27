@@ -1,6 +1,6 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:dtd/dtd.dart';
 import 'package:meta/meta.dart';
@@ -99,4 +99,43 @@ String _assertUriFormatAndReturn(String uriString) {
     'Invalid URI format: should not have a trailing slash.',
   );
   return uriString;
+}
+
+/// Error description for invalid local `file://` URIs.
+const invalidLocalFileUriMessage =
+    'must be an absolute file:// URI with no host, query, or fragment.';
+
+/// Returns whether [uri] is a valid local `file:` URI without an authority,
+/// query, fragment, or null bytes, and can be converted to a local file path.
+///
+/// Requiring an empty authority and disallowing a leading `//` in the path
+/// rejects remote hosts, ports, user info, and Windows UNC paths (e.g.
+/// `file://server/share/...` or `file:////server/share/...`). Checking
+/// [Uri.toFilePath] ensures callers can convert [uri] without triggering an
+/// [UnsupportedError] or [FormatException].
+bool isValidLocalFileUri(Uri uri) {
+  if (uri.scheme != 'file' ||
+      uri.authority.isNotEmpty ||
+      !uri.hasAbsolutePath ||
+      uri.path.startsWith('//') ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    return false;
+  }
+  try {
+    final filePath = uri.toFilePath();
+    return !filePath.contains('\x00');
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Returns whether [uriString] is a `file://` URI string that parses as a valid
+/// local `file:` URI via [isValidLocalFileUri].
+bool isValidLocalFileUriString(String? uriString) {
+  if (uriString == null || !uriString.startsWith(_fileUriPrefix)) {
+    return false;
+  }
+  final uri = Uri.tryParse(uriString);
+  return uri != null && isValidLocalFileUri(uri);
 }

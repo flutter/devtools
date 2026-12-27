@@ -1,6 +1,6 @@
-// Copyright 2023 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2023, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 // Code needs to match API from VmService.
 // ignore_for_file: avoid-dynamic
@@ -55,6 +55,9 @@ Future<T> _connectWithWebSocket<T extends VmService>({
   // the VM service.
   uri = convertToWebSocketUrl(serviceProtocolUrl: uri);
   final ws = WebSocketChannel.connect(uri);
+  // Await `ws.ready` so connection failures surface here rather than escaping
+  // as an unhandled `WebSocketChannelException` from the unawaited future.
+  await ws.ready;
   final stream = ws.stream.handleError(onError);
   final service = serviceFactory(
     inStream: stream,

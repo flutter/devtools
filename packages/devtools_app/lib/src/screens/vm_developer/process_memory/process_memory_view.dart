@@ -1,6 +1,6 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:devtools_app_shared/ui.dart';
 import 'package:devtools_app_shared/utils.dart';
@@ -31,7 +31,11 @@ import 'process_memory_view_controller.dart';
 /// process's memory footprint.
 class VMProcessMemoryView extends VMDeveloperView {
   const VMProcessMemoryView()
-    : super(title: 'Process Memory', icon: Icons.memory);
+    : super(
+        title: 'Process Memory',
+        icon: Icons.memory,
+        gaEvent: gac.VmToolsEvents.processMemory,
+      );
 
   @override
   Widget build(BuildContext context) => VMProcessMemoryViewBody();

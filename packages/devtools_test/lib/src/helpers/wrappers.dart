@@ -1,6 +1,6 @@
-// Copyright 2019 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2019, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 // ignore_for_file: implementation_imports, invalid_use_of_visible_for_testing_member, fine for test only package.
 
@@ -21,20 +21,32 @@ import 'package:provider/provider.dart';
 /// for widget state to be preserved.
 final _testNavigatorKey = GlobalKey<NavigatorState>();
 
+/// Returns the [ThemeData] used by [wrap] and [wrapSimple] test helper widgets.
+ThemeData _testTheme({required bool isDarkTheme}) {
+  return themeFor(
+    isDarkTheme: isDarkTheme,
+    ideTheme: IdeTheme(),
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: isDarkTheme ? darkColorScheme : lightColorScheme,
+    ),
+  );
+}
+
 /// Wraps [widget] with the build context it needs to load in a test as well as
 /// the [DevToolsRouterDelegate].
 ///
 /// This includes a [MaterialApp] to provide context like [Theme.of], a
 /// [Material] to support elements like [TextField] that draw ink effects, and a
 /// [Directionality] to support [RenderFlex] widgets like [Row] and [Column].
-Widget wrap(Widget widget, {DevToolsQueryParams? queryParams}) {
+Widget wrap(
+  Widget widget, {
+  DevToolsQueryParams? queryParams,
+  bool isDarkTheme = false,
+}) {
   setGlobal(GlobalKey<NavigatorState>, _testNavigatorKey);
   return MaterialApp.router(
-    theme: themeFor(
-      isDarkTheme: false,
-      ideTheme: IdeTheme(),
-      theme: ThemeData(useMaterial3: true, colorScheme: lightColorScheme),
-    ),
+    theme: _testTheme(isDarkTheme: isDarkTheme),
     routerDelegate: DevToolsRouterDelegate.test(
       (context, page, args, state) => MaterialPage(
         child: Material(
@@ -62,13 +74,9 @@ Widget wrap(Widget widget, {DevToolsQueryParams? queryParams}) {
 /// This includes a [MaterialApp] to provide context like [Theme.of], a
 /// [Material] to support elements like [TextField] that draw ink effects, and a
 /// [Directionality] to support [RenderFlex] widgets like [Row] and [Column].
-Widget wrapSimple(Widget widget) {
+Widget wrapSimple(Widget widget, {bool isDarkTheme = false}) {
   return MaterialApp(
-    theme: themeFor(
-      isDarkTheme: false,
-      ideTheme: IdeTheme(),
-      theme: ThemeData(useMaterial3: true, colorScheme: lightColorScheme),
-    ),
+    theme: _testTheme(isDarkTheme: isDarkTheme),
     home: Material(
       child: Directionality(
         textDirection: TextDirection.ltr,
@@ -99,6 +107,7 @@ Widget wrapWithControllers(
   AccessibilityController? accessibility,
   bool includeRouter = true,
   DevToolsQueryParams? queryParams,
+  bool isDarkTheme = false,
 }) {
   // The [ScreenControllers] class uses the [OfflineDataController] class to
   // determine which type of controller should be returned from
@@ -192,8 +201,8 @@ Widget wrapWithControllers(
     child = MultiProvider(providers: providers, child: child);
   }
   return includeRouter
-      ? wrap(child, queryParams: queryParams)
-      : wrapSimple(child);
+      ? wrap(child, queryParams: queryParams, isDarkTheme: isDarkTheme)
+      : wrapSimple(child, isDarkTheme: isDarkTheme);
 }
 
 Widget wrapWithNotifications(Widget child) {

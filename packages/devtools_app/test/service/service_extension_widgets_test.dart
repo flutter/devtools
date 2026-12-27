@@ -1,6 +1,6 @@
-// Copyright 2019 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2019, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 
@@ -20,6 +20,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mockito/mockito.dart';
+import 'package:vm_service/vm_service.dart';
 
 void main() {
   late MockServiceConnectionManager mockServiceConnection;
@@ -251,6 +252,103 @@ void main() {
       final checkboxWidget = tester.widget<Checkbox>(checkboxFinder);
       expect(checkboxWidget.value, isTrue);
       expect(checkboxWidget.onChanged, isNull);
+    });
+  });
+
+  group('PlatformOverrideDropdown', () {
+    final platformExtension = extensions.togglePlatformMode.extension;
+    late FakeServiceExtensionManager fakeExtensionManager;
+
+    setUp(() async {
+      fakeExtensionManager =
+          mockServiceManager.serviceExtensionManager
+              as FakeServiceExtensionManager;
+      await fakeExtensionManager.fakeFrame();
+    });
+
+    Future<void> pumpDropdown(WidgetTester tester) async {
+      await tester.pumpWidget(
+        wrap(const Scaffold(body: Center(child: PlatformOverrideDropdown()))),
+      );
+    }
+
+    testWidgets('overrides the platform of the connected app', (
+      WidgetTester tester,
+    ) async {
+      fakeExtensionManager.extensionValueOnDevice = {
+        platformExtension: 'android',
+      };
+      await fakeExtensionManager.fakeAddServiceExtension(platformExtension);
+      await pumpDropdown(tester);
+      expect(find.text('Android'), findsOneWidget);
+
+      await tester.tap(find.byKey(PlatformOverrideDropdown.dropdownKey));
+      await tester.pumpAndSettle(); // finish the menu animation
+      expect(find.text('Fuchsia'), findsNothing);
+      expect(find.text('Windows'), findsOneWidget);
+      // The open menu shows each item again, so tap the last match.
+      await tester.tap(find.text('iOS').last);
+      await tester.pumpAndSettle(); // finish the menu animation
+
+      expect(
+        fakeExtensionManager.extensionValueOnDevice[platformExtension],
+        'iOS',
+      );
+      expect(find.text('iOS'), findsOneWidget);
+    });
+
+    testWidgets('lists a platform that DevTools does not know about', (
+      WidgetTester tester,
+    ) async {
+      fakeExtensionManager.extensionValueOnDevice = {
+        platformExtension: 'newPlatform',
+      };
+      await fakeExtensionManager.fakeAddServiceExtension(platformExtension);
+      await pumpDropdown(tester);
+      expect(find.text('newPlatform'), findsOneWidget);
+    });
+
+    testWidgets('is hidden when the service extension is not available', (
+      WidgetTester tester,
+    ) async {
+      await pumpDropdown(tester);
+      expect(find.byKey(PlatformOverrideDropdown.dropdownKey), findsNothing);
+    });
+
+    testWidgets('updates after hot restart', (WidgetTester tester) async {
+      fakeExtensionManager.extensionValueOnDevice = {
+        platformExtension: 'android',
+      };
+      await fakeExtensionManager.fakeAddServiceExtension(platformExtension);
+      await pumpDropdown(tester);
+      expect(find.text('Android'), findsOneWidget);
+
+      // Simulate hot restart: the main isolate exits and the service extension
+      // manager clears its notifier maps.
+      final fakeIsolateManager =
+          mockServiceManager.isolateManager as FakeIsolateManager;
+      fakeExtensionManager.fakeMainIsolateClosed();
+      fakeIsolateManager.setMainIsolate(null);
+      await tester.pumpAndSettle();
+      expect(find.byKey(PlatformOverrideDropdown.dropdownKey), findsNothing);
+
+      // Simulate the restarted isolate registering the extension again.
+      await fakeExtensionManager.fakeFrame();
+      await fakeExtensionManager.fakeAddServiceExtension(platformExtension);
+      fakeIsolateManager.setMainIsolate(
+        IsolateRef(id: 'restarted_isolate', name: 'main'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(PlatformOverrideDropdown.dropdownKey), findsOneWidget);
+      expect(find.text('Android'), findsOneWidget);
+
+      // Verify the dropdown still updates when the extension state changes.
+      fakeExtensionManager.fakeServiceExtensionStateChanged(
+        platformExtension,
+        'iOS',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('iOS'), findsOneWidget);
     });
   });
 }

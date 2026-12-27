@@ -1,6 +1,6 @@
-// Copyright 2023 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2023, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:io';
 
@@ -124,15 +124,20 @@ $_extensionsKey:
     )?.writeAsStringSync(yamlEditor.toString(), flush: true);
   }
 
-  /// Returns the `devtools_options.yaml` file at [optionsUri].
+  /// Returns the `devtools_options.yaml` file at [optionsUri], or `null` if its
+  /// parent directory does not exist or the file is a symbolic link.
   ///
   /// If the `devtools_options.yaml` does not already exist, it will be created
   /// and written with [_defaultOptions], and then returned.
   File? _lookupOptionsFile(Uri optionsUri) {
     final optionsFile = File.fromUri(optionsUri);
+    if (!optionsFile.parent.existsSync() ||
+        FileSystemEntity.isLinkSync(optionsFile.path)) {
+      return null;
+    }
     if (!optionsFile.existsSync()) {
       optionsFile
-        ..createSync(recursive: true)
+        ..createSync()
         ..writeAsStringSync(_defaultOptions, flush: true);
     }
     return optionsFile;

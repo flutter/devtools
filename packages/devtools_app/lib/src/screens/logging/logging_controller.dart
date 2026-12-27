@@ -1,6 +1,6 @@
-// Copyright 2019 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2019, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 import 'dart:convert';
@@ -1096,6 +1096,22 @@ class LogData with SearchableDataMixin {
   }
 
   String? prettyPrinted() {
+    if (_prettyPrinted != null) return _prettyPrinted;
+    final text = _prettyPrintedWithAnsi();
+    if (text == null) return null;
+    // JSON encoding escapes the ANSI escape character as `\u001b`.
+    final result = stripAnsi(text.replaceAll(_jsonEscapedAnsiEscape, '\x1B'));
+
+    // Only cache the value if details have already been computed.
+    if (detailsComputed.isCompleted) _prettyPrinted = result;
+    return result;
+  }
+
+  String? _prettyPrinted;
+
+  static final _jsonEscapedAnsiEscape = RegExp(r'\\u001[bB]');
+
+  String? _prettyPrintedWithAnsi() {
     if (!detailsComputed.isCompleted) {
       return details?.trim();
     }

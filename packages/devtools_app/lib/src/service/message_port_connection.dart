@@ -1,6 +1,6 @@
-// Copyright 2026 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2026, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 export '_message_port_connection_stub.dart'
     if (dart.library.js_interop) '_message_port_connection_web.dart';
@@ -30,3 +30,13 @@ const messagePortUriScheme = 'messageport';
 
 /// Whether [uri] has the [messagePortUriScheme].
 bool isMessagePortUri(Uri uri) => uri.isScheme(messagePortUriScheme);
+
+/// Parses [value] as a [messagePortUriScheme] URI, or returns `null` if [value]
+/// does not use the [messagePortUriScheme] or has an empty target origin path.
+Uri? parseMessagePortUri(String value) {
+  final uri = Uri.tryParse(value.trim())?.removeFragment();
+  if (uri == null || !isMessagePortUri(uri) || uri.path.isEmpty) {
+    return null;
+  }
+  return uri;
+}

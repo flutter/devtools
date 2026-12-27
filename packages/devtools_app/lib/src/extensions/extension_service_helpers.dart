@@ -1,6 +1,6 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:devtools_app_shared/utils.dart';
 import 'package:devtools_shared/devtools_extensions.dart';
@@ -62,29 +62,8 @@ DevToolsExtensionConfig takeLatestExtension(
   DevToolsExtensionConfig a,
   DevToolsExtensionConfig b,
 ) {
-  bool exceptionParsingA = false;
-  bool exceptionParsingB = false;
-  SemanticVersion? versionA;
-  SemanticVersion? versionB;
-  try {
-    versionA = SemanticVersion.parse(a.version);
-  } catch (_) {
-    exceptionParsingA = true;
-  }
-
-  try {
-    versionB = SemanticVersion.parse(b.version);
-  } catch (_) {
-    exceptionParsingB = true;
-  }
-
-  if (exceptionParsingA || exceptionParsingB) {
-    if (exceptionParsingA) {
-      return b;
-    }
-    return a;
-  }
-
-  final versionCompare = versionA!.compareTo(versionB!);
+  final versionA = SemanticVersion.parse(a.version);
+  final versionB = SemanticVersion.parse(b.version);
+  final versionCompare = versionA.compareTo(versionB);
   return versionCompare >= 0 ? a : b;
 }
