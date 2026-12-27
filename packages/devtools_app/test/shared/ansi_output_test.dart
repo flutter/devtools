@@ -318,11 +318,6 @@ void main() {
 
 extension on StyledText {
   bool get dim => (textStyle & StyledText.kDim) == StyledText.kDim;
-  bool get italic => (textStyle & StyledText.kItalic) == StyledText.kItalic;
-  bool get underline =>
-      (textStyle & StyledText.kUnderline) == StyledText.kUnderline;
-  bool get strikethrough =>
-      (textStyle & StyledText.kStrikethrough) == StyledText.kStrikethrough;
   bool get blink => (textStyle & StyledText.kBlink) == StyledText.kBlink;
   bool get reverse => (textStyle & StyledText.kReverse) == StyledText.kReverse;
   bool get invisible =>
@@ -343,6 +338,7 @@ extension on StyledText {
       if (italic) 'italic',
       if (underline) 'underline',
       if (strikethrough) 'strikethrough',
+      if (overline) 'overline',
       if (blink) 'blink',
       if (reverse) 'reverse',
       if (invisible) 'invisible',

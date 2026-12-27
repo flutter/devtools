@@ -740,6 +740,64 @@ void main() {
       expect(style.color, defaultStyle.color);
       expect(style.fontSize, defaultStyle.fontSize);
     });
+
+    test('applies italic', () {
+      final spans = textSpansFromAnsi('\x1B[3mitalic\x1B[0m', defaultStyle);
+      final style = spans.first.style!;
+      expect(style.fontStyle, FontStyle.italic);
+      expect(style.color, defaultStyle.color);
+      expect(style.fontSize, defaultStyle.fontSize);
+    });
+
+    test('applies underline, strikethrough, and overline', () {
+      final spans = textSpansFromAnsi(
+        '\x1B[4munderline\x1B[0m '
+        '\x1B[9mstrikethrough\x1B[0m '
+        '\x1B[53moverline\x1B[0m',
+        defaultStyle,
+      );
+      expect(spans.map((s) => s.text), [
+        'underline',
+        ' ',
+        'strikethrough',
+        ' ',
+        'overline',
+      ]);
+      expect(spans[0].style!.decoration, TextDecoration.underline);
+      expect(spans[1].style, defaultStyle);
+      expect(spans[2].style!.decoration, TextDecoration.lineThrough);
+      expect(spans[4].style!.decoration, TextDecoration.overline);
+    });
+
+    test('combines styles set by one escape code', () {
+      final spans = textSpansFromAnsi(
+        '\x1B[1;3;4;9;31mall\x1B[0m',
+        defaultStyle,
+      );
+      final style = spans.single.style!;
+      expect(style.fontWeight, FontWeight.bold);
+      expect(style.fontStyle, FontStyle.italic);
+      expect(
+        style.decoration,
+        TextDecoration.combine([
+          TextDecoration.underline,
+          TextDecoration.lineThrough,
+        ]),
+      );
+      expect(style.color, const Color.fromRGBO(187, 0, 0, 1));
+    });
+
+    test('removes individual styles with their reset codes', () {
+      // 23 resets italic, 24 removes underline, 29 removes strikethrough, and
+      // 55 removes overline.
+      final spans = textSpansFromAnsi(
+        '\x1B[3;4;9;53mstyled\x1B[23;24;29;55mplain',
+        defaultStyle,
+      );
+      expect(spans.map((s) => s.text), ['styled', 'plain']);
+      expect(spans.first.style!.fontStyle, FontStyle.italic);
+      expect(spans.last.style, defaultStyle);
+    });
   });
 
   group('stripAnsi', () {
