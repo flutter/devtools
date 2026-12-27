@@ -2,6 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'dart:async';
+
 import 'package:devtools_app_shared/ui.dart';
 import 'package:material_ui/material_ui.dart' hide Badge;
 
@@ -21,12 +23,24 @@ const executableLineRadius = 1.5;
 /// out from the other gutter markers.
 const breakpointDiameter = 11.5;
 
+/// The color of the dot that marks a breakpoint.
+///
+/// Disabled breakpoints use a muted color, so that they are visibly different
+/// from enabled ones in both the breakpoints list and the gutter.
+Color breakpointMarkerColor(ThemeData theme, {required bool enabled}) =>
+    enabled ? theme.colorScheme.error : theme.unselectedWidgetColor;
+
 class Breakpoints extends StatelessWidget {
   const Breakpoints({super.key});
 
   @override
   Widget build(BuildContext context) {
     final controller = screenControllers.lookup<DebuggerController>();
+    // DWDS does not support enabling or disabling breakpoints, so only offer
+    // the checkbox when the app is not a Dart web app.
+    final canDisableBreakpoints =
+        !(serviceConnection.serviceManager.connectedApp?.isDartWebAppNow ??
+            false);
     return MultiValueListenableBuilder(
       listenables: [
         breakpointManager.breakpointsWithLocation,
@@ -43,6 +57,7 @@ class Breakpoints extends StatelessWidget {
             return _Breakpoint(
               breakpoint: breakpoints[index],
               selectedBreakpoint: selectedBreakpoint,
+              showEnabledCheckbox: canDisableBreakpoints,
             );
           },
         );
@@ -55,10 +70,14 @@ class _Breakpoint extends StatelessWidget {
   const _Breakpoint({
     required this.breakpoint,
     required this.selectedBreakpoint,
+    required this.showEnabledCheckbox,
   });
 
   final BreakpointAndSourcePosition breakpoint;
   final BreakpointAndSourcePosition? selectedBreakpoint;
+
+  /// Whether to show a checkbox that enables or disables [breakpoint].
+  final bool showEnabledCheckbox;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +93,21 @@ class _Breakpoint extends StatelessWidget {
           padding: const EdgeInsets.all(borderPadding),
           child: Row(
             children: [
+              if (showEnabledCheckbox)
+                SizedBox(
+                  width: defaultListItemHeight,
+                  child: Checkbox(
+                    value: breakpoint.enabled,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                    onChanged: (enabled) => unawaited(
+                      breakpointManager.setBreakpointEnabled(
+                        breakpoint.breakpoint,
+                        enabled: enabled!,
+                      ),
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.only(
                   left: borderPadding,
@@ -81,7 +115,7 @@ class _Breakpoint extends StatelessWidget {
                 ),
                 child: createCircleWidget(
                   breakpointDiameter,
-                  theme.colorScheme.error,
+                  breakpointMarkerColor(theme, enabled: breakpoint.enabled),
                 ),
               ),
               Flexible(
