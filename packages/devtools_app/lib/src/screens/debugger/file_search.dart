@@ -116,6 +116,8 @@ class FileSearchFieldState extends State<FileSearchField>
       context: context,
       searchFieldKey: fileSearchFieldKey,
       onTap: _onSelection,
+      // Long paths would otherwise hide the file name.
+      keepEndVisible: true,
     );
   }
 

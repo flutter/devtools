@@ -379,6 +379,45 @@ void main() {
       );
     },
   );
+
+  testWidgetsWithWindowSize(
+    'Long paths keep the file name visible',
+    const Size(450.0, 4000.0),
+    (WidgetTester tester) async {
+      await tester.pumpWidget(buildFileSearch());
+      final FileSearchFieldState state = tester.state(
+        find.byType(FileSearchField),
+      );
+      state.autoCompleteController.search = 'cat';
+      await tester.pumpAndSettle();
+
+      final tileFinder = find.byType(AutoCompleteTile);
+      expect(tileFinder, findsNWidgets(7));
+
+      var overflowingTiles = 0;
+      var fittingTiles = 0;
+      for (var i = 0; i < 7; i++) {
+        final tile = tileFinder.at(i);
+        final textRect = tester.getRect(
+          find.descendant(of: tile, matching: find.byType(RichText)),
+        );
+        final tileRect = tester.getRect(tile);
+        final contentLeft = tileRect.left + denseSpacing;
+        final contentRight = tileRect.right - denseSpacing;
+
+        if (textRect.width > contentRight - contentLeft) {
+          // The start of the path is clipped and the file name stays visible.
+          overflowingTiles++;
+          expect(textRect.right, moreOrLessEquals(contentRight));
+        } else {
+          fittingTiles++;
+          expect(textRect.left, moreOrLessEquals(contentLeft));
+        }
+      }
+      expect(overflowingTiles, greaterThan(0));
+      expect(fittingTiles, greaterThan(0));
+    },
+  );
 }
 
 List<String> getAutoCompleteMatch(
