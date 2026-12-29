@@ -36,9 +36,13 @@ class EvalOnDartLibrary extends DisposableController
     _libraryRef = Completer<LibraryRef>();
 
     // For evals in tests, we will pass the isolateId into the constructor.
-    isolate ??= serviceManager.isolateManager.selectedIsolate;
-    addAutoDisposeListener(isolate, () => _init(isolate!.value));
-    _init(isolate.value);
+    final effectiveIsolate =
+        isolate ?? serviceManager.isolateManager.selectedIsolate;
+    addAutoDisposeListener(
+      effectiveIsolate,
+      () => _init(effectiveIsolate.value),
+    );
+    _init(effectiveIsolate.value);
   }
 
   /// Whether to wait for one request to complete before issuing another

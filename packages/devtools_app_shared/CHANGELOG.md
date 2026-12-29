@@ -4,6 +4,9 @@ for details. All rights reserved. Use of this source code is governed by a
 BSD-style license that can be found in the LICENSE file.
 -->
 ## 0.6.1-wip
+* Avoid reassigning the `isolate` parameter in `EvalOnDartLibrary`'s constructor
+  to fix a `dart2wasm` validation failure when compiling DevTools extensions to
+  WebAssembly.
 * Add the `showSemanticsDebugger` service extension, which shows the semantics
   debugger of a Flutter app.
 * `ServiceExtensionManager.setServiceExtensionState` no longer changes the
