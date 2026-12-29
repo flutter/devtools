@@ -70,6 +70,9 @@ TODO: Remove this section if there are not any updates.
 * Fixed the `headersSize` reported in HAR exports for requests with
   multi-value headers.
   [#10052](https://github.com/flutter/devtools/pull/10052)
+* Fixed the HttpOnly and Secure columns of the Cookies tab, which showed a
+  check mark for cookies that did not have those flags set.
+  [#10053](https://github.com/flutter/devtools/pull/10053)
 
 ## Logging updates
 
