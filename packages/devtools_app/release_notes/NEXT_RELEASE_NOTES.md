@@ -27,7 +27,7 @@ To learn more about DevTools, check out the
   web applications. [#10045](https://github.com/flutter/devtools/pull/10045)
 * Added support for the italic, underline, strikethrough, and overline ANSI
   text styles in the Debugger console and the Logging view.
-  [#5409](https://github.com/flutter/devtools/issues/5409)
+  [#10142](https://github.com/flutter/devtools/pull/10142)
 
 ## Inspector updates
 

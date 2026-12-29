@@ -586,12 +586,17 @@ List<TextSpan> textSpansFromAnsi(
 /// Returns the [TextDecoration] for the underline, strikethrough, and overline
 /// ANSI styles set on [styledText], or null if none of them are set.
 TextDecoration? _textDecorationFromAnsi(StyledText styledText) {
+  if (!styledText.underline &&
+      !styledText.strikethrough &&
+      !styledText.overline) {
+    return null;
+  }
   final decorations = [
     if (styledText.underline) TextDecoration.underline,
     if (styledText.strikethrough) TextDecoration.lineThrough,
     if (styledText.overline) TextDecoration.overline,
   ];
-  return decorations.isEmpty ? null : TextDecoration.combine(decorations);
+  return TextDecoration.combine(decorations);
 }
 
 /// Returns [input] with all ANSI escape codes removed.
