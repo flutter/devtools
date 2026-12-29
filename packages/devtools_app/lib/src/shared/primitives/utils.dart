@@ -544,6 +544,16 @@ class DebugTimingLogger {
   }
 }
 
+/// Converts [input] into [TextSpan]s, applying the styles set by any ANSI
+/// escape codes it contains on top of [defaultStyle].
+///
+/// Supports the same SGR (Select Graphic Rendition) styles as the Chrome
+/// DevTools console: bold, italic, underline, strikethrough, overline, and
+/// foreground and background colors. See
+/// https://developer.chrome.com/docs/devtools/console/format-style/.
+///
+/// When [backgroundColor] is provided, foreground colors are adjusted so that
+/// they remain legible against it.
 List<TextSpan> textSpansFromAnsi(
   String input,
   TextStyle defaultStyle, {
@@ -551,7 +561,13 @@ List<TextSpan> textSpansFromAnsi(
 }) {
   final parser = AnsiParser(input);
   return parser.parse().map((entry) {
-    final styled = entry.bold || entry.fgColor != null || entry.bgColor != null;
+    final decoration = _textDecorationFromAnsi(entry);
+    final styled =
+        entry.bold ||
+        entry.italic ||
+        decoration != null ||
+        entry.fgColor != null ||
+        entry.bgColor != null;
     return TextSpan(
       text: entry.text,
       style: styled
@@ -559,10 +575,28 @@ List<TextSpan> textSpansFromAnsi(
               color: ansiToColor(entry.fgColor, background: backgroundColor),
               backgroundColor: ansiToColor(entry.bgColor),
               fontWeight: entry.bold ? FontWeight.bold : null,
+              fontStyle: entry.italic ? FontStyle.italic : null,
+              decoration: decoration,
             )
           : defaultStyle,
     );
   }).toList();
+}
+
+/// Returns the [TextDecoration] for the underline, strikethrough, and overline
+/// ANSI styles set on [styledText], or null if none of them are set.
+TextDecoration? _textDecorationFromAnsi(StyledText styledText) {
+  if (!styledText.underline &&
+      !styledText.strikethrough &&
+      !styledText.overline) {
+    return null;
+  }
+  final decorations = [
+    if (styledText.underline) TextDecoration.underline,
+    if (styledText.strikethrough) TextDecoration.lineThrough,
+    if (styledText.overline) TextDecoration.overline,
+  ];
+  return TextDecoration.combine(decorations);
 }
 
 /// Returns [input] with all ANSI escape codes removed.
