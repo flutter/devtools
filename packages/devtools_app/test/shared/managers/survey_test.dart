@@ -1,10 +1,13 @@
-// Copyright 2020 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2020, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:devtools_app/devtools_app.dart';
 import 'package:devtools_app/src/shared/managers/survey.dart';
+import 'package:devtools_app/src/shared/primitives/query_parameters.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   setUp(() {
@@ -12,9 +15,65 @@ void main() {
   });
 
   group('SurveyService', () {
+    Future<DevToolsSurvey?> fetchWithClient(MockClient client) =>
+        http.runWithClient(
+          () => SurveyService().fetchSurveyContent(),
+          () => client,
+        );
+
     test('can fetch survey metadata', () async {
-      final survey = await SurveyService().fetchSurveyContent();
-      expect(survey, isNotNull);
+      final survey = await fetchWithClient(
+        MockClient(
+          (_) async => http.Response('{"uniqueId":"test-survey"}', 200),
+        ),
+      );
+      expect(survey!.id, 'test-survey');
+    });
+
+    test('returns no survey for an unsuccessful response', () async {
+      final survey = await fetchWithClient(
+        MockClient((_) async => http.Response('Unavailable', 503)),
+      );
+      expect(survey, isNull);
+    });
+
+    test('returns no survey when the network request fails', () async {
+      final survey = await fetchWithClient(
+        MockClient(
+          (request) => Future<http.Response>.error(
+            http.ClientException('Network unavailable', request.url),
+          ),
+        ),
+      );
+      expect(survey, isNull);
+    });
+
+    test('can fetch a survey after a network failure', () async {
+      var requests = 0;
+      final client = MockClient((request) async {
+        if (requests++ == 0) {
+          throw http.ClientException('Network unavailable', request.url);
+        }
+        return http.Response('{"uniqueId":"test-survey"}', 200);
+      });
+
+      expect(await fetchWithClient(client), isNull);
+      expect((await fetchWithClient(client))!.id, 'test-survey');
+      expect(requests, 2);
+    });
+
+    test('preserves error handling for invalid metadata types', () async {
+      final survey = await fetchWithClient(
+        MockClient((_) async => http.Response('{"uniqueId":42}', 200)),
+      );
+      expect(survey, isNull);
+    });
+
+    test('does not suppress malformed JSON exceptions', () async {
+      await expectLater(
+        fetchWithClient(MockClient((_) async => http.Response('{', 200))),
+        throwsFormatException,
+      );
     });
   });
 
@@ -134,6 +193,291 @@ void main() {
         ideLaunched = 'VSCode';
         expect(vsCodeOnlySurvey.meetsEnvironmentRequirement, isTrue);
         expect(intelliJSurvey.meetsEnvironmentRequirement, isFalse);
+      });
+
+      group('meetsEnvironmentRequirementFor', () {
+        final vsCodeSurvey = DevToolsSurvey.fromJson({
+          'devEnvironments': ['VSCode'],
+        });
+        final intelliJSurvey = DevToolsSurvey.fromJson({
+          'devEnvironments': ['Android-Studio', 'IntelliJ-IDEA'],
+        });
+        final vsCodeDashToolSurvey = DevToolsSurvey.fromJson({
+          'devEnvironments': ['vscode-plugins'],
+        });
+        final intelliJDashToolSurvey = DevToolsSurvey.fromJson({
+          'devEnvironments': ['intellij-plugins'],
+        });
+        final cliSurvey = DevToolsSurvey.fromJson({
+          'devEnvironments': ['CLI'],
+        });
+
+        bool meetsRequirement(
+          DevToolsSurvey survey, {
+          required String ideLaunched,
+          Map<String, String?> queryParams = const {},
+        }) => survey.meetsEnvironmentRequirementFor(
+          ideLaunched: ideLaunched,
+          queryParams: DevToolsQueryParams(queryParams),
+        );
+
+        test('matches the legacy ide value', () {
+          // IDE integrations that predate the dashTool parameter.
+          const vsCodeParams = {DevToolsQueryParams.ideKey: 'VSCode'};
+          expect(
+            meetsRequirement(
+              vsCodeSurvey,
+              ideLaunched: 'VSCode',
+              queryParams: vsCodeParams,
+            ),
+            isTrue,
+          );
+          expect(
+            meetsRequirement(
+              intelliJSurvey,
+              ideLaunched: 'VSCode',
+              queryParams: vsCodeParams,
+            ),
+            isFalse,
+          );
+
+          const androidStudioParams = {
+            DevToolsQueryParams.ideKey: 'Android-Studio',
+          };
+          expect(
+            meetsRequirement(
+              intelliJSurvey,
+              ideLaunched: 'Android-Studio',
+              queryParams: androidStudioParams,
+            ),
+            isTrue,
+          );
+          expect(
+            meetsRequirement(
+              vsCodeSurvey,
+              ideLaunched: 'Android-Studio',
+              queryParams: androidStudioParams,
+            ),
+            isFalse,
+          );
+        });
+
+        test('matches the dashTool', () {
+          const vsCodeParams = {
+            DevToolsQueryParams.ideKey: 'VSCode',
+            DevToolsQueryParams.dashToolKey: 'vscode-plugins',
+            DevToolsQueryParams.dashIdeNameKey: 'Visual Studio Code',
+          };
+          expect(
+            meetsRequirement(
+              vsCodeDashToolSurvey,
+              ideLaunched: 'VSCode',
+              queryParams: vsCodeParams,
+            ),
+            isTrue,
+          );
+          expect(
+            meetsRequirement(
+              intelliJDashToolSurvey,
+              ideLaunched: 'VSCode',
+              queryParams: vsCodeParams,
+            ),
+            isFalse,
+          );
+
+          // Android Studio and IntelliJ share the same dashTool.
+          const androidStudioParams = {
+            DevToolsQueryParams.ideKey: 'Android-Studio',
+            DevToolsQueryParams.dashToolKey: 'intellij-plugins',
+            DevToolsQueryParams.dashIdeNameKey: 'Android Studio',
+          };
+          expect(
+            meetsRequirement(
+              intelliJDashToolSurvey,
+              ideLaunched: 'Android-Studio',
+              queryParams: androidStudioParams,
+            ),
+            isTrue,
+          );
+          expect(
+            meetsRequirement(
+              vsCodeDashToolSurvey,
+              ideLaunched: 'Android-Studio',
+              queryParams: androidStudioParams,
+            ),
+            isFalse,
+          );
+        });
+
+        test(
+          'matches dashTool environments when only the legacy ide value is passed',
+          () {
+            const vsCodeParams = {DevToolsQueryParams.ideKey: 'VSCode'};
+            expect(
+              meetsRequirement(
+                vsCodeDashToolSurvey,
+                ideLaunched: 'VSCode',
+                queryParams: vsCodeParams,
+              ),
+              isTrue,
+            );
+            expect(
+              meetsRequirement(
+                intelliJDashToolSurvey,
+                ideLaunched: 'VSCode',
+                queryParams: vsCodeParams,
+              ),
+              isFalse,
+            );
+
+            for (final ide in ['Android-Studio', 'IntelliJ-IDEA']) {
+              final params = {DevToolsQueryParams.ideKey: ide};
+              expect(
+                meetsRequirement(
+                  intelliJDashToolSurvey,
+                  ideLaunched: ide,
+                  queryParams: params,
+                ),
+                isTrue,
+                reason: ide,
+              );
+              expect(
+                meetsRequirement(
+                  vsCodeDashToolSurvey,
+                  ideLaunched: ide,
+                  queryParams: params,
+                ),
+                isFalse,
+                reason: ide,
+              );
+            }
+          },
+        );
+
+        test('matches VS Code forks for the legacy VSCode environment', () {
+          // A fork does not have to pass 'VSCode' as its legacy ide value.
+          const cursorParams = {
+            DevToolsQueryParams.ideKey: 'Cursor',
+            DevToolsQueryParams.dashToolKey: 'vscode-plugins',
+            DevToolsQueryParams.dashIdeNameKey: 'Cursor',
+          };
+          expect(
+            meetsRequirement(
+              vsCodeSurvey,
+              ideLaunched: 'Cursor',
+              queryParams: cursorParams,
+            ),
+            isTrue,
+          );
+          expect(
+            meetsRequirement(
+              intelliJSurvey,
+              ideLaunched: 'Cursor',
+              queryParams: cursorParams,
+            ),
+            isFalse,
+          );
+
+          // Once IDE integrations stop passing the legacy ide parameter, the
+          // launch environment defaults to 'CLI'.
+          const dashToolOnlyParams = {
+            DevToolsQueryParams.dashToolKey: 'vscode-plugins',
+          };
+          expect(
+            meetsRequirement(
+              vsCodeSurvey,
+              ideLaunched: 'CLI',
+              queryParams: dashToolOnlyParams,
+            ),
+            isTrue,
+          );
+          expect(
+            meetsRequirement(
+              intelliJSurvey,
+              ideLaunched: 'CLI',
+              queryParams: dashToolOnlyParams,
+            ),
+            isFalse,
+          );
+          expect(
+            meetsRequirement(
+              cliSurvey,
+              ideLaunched: 'CLI',
+              queryParams: dashToolOnlyParams,
+            ),
+            isFalse,
+          );
+
+          for (final dashTool in [
+            'intellij-plugins',
+            'android-studio-plugins',
+          ]) {
+            final intelliJDashToolOnlyParams = {
+              DevToolsQueryParams.dashToolKey: dashTool,
+            };
+            expect(
+              meetsRequirement(
+                intelliJSurvey,
+                ideLaunched: 'CLI',
+                queryParams: intelliJDashToolOnlyParams,
+              ),
+              isTrue,
+              reason: dashTool,
+            );
+            expect(
+              meetsRequirement(
+                vsCodeSurvey,
+                ideLaunched: 'CLI',
+                queryParams: intelliJDashToolOnlyParams,
+              ),
+              isFalse,
+              reason: dashTool,
+            );
+            expect(
+              meetsRequirement(
+                cliSurvey,
+                ideLaunched: 'CLI',
+                queryParams: intelliJDashToolOnlyParams,
+              ),
+              isFalse,
+              reason: dashTool,
+            );
+          }
+        });
+
+        test('does not match other environments', () {
+          for (final survey in [
+            vsCodeSurvey,
+            intelliJSurvey,
+            vsCodeDashToolSurvey,
+            intelliJDashToolSurvey,
+          ]) {
+            expect(meetsRequirement(survey, ideLaunched: 'CLI'), isFalse);
+          }
+          expect(meetsRequirement(cliSurvey, ideLaunched: 'CLI'), isTrue);
+          expect(
+            meetsRequirement(
+              cliSurvey,
+              ideLaunched: 'CLI',
+              queryParams: {DevToolsQueryParams.dashToolKey: 'flutter-tool'},
+            ),
+            isTrue,
+          );
+        });
+
+        test('matches any environment when none is specified or known', () {
+          final anyEnvironmentSurvey = DevToolsSurvey.fromJson({});
+          expect(
+            meetsRequirement(anyEnvironmentSurvey, ideLaunched: 'CLI'),
+            isTrue,
+          );
+
+          // The launch environment is not known until the analytics
+          // dimensions are computed.
+          for (final survey in [vsCodeSurvey, vsCodeDashToolSurvey]) {
+            expect(meetsRequirement(survey, ideLaunched: ''), isTrue);
+          }
+        });
       });
     });
   });

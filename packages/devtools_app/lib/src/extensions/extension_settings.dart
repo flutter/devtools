@@ -1,12 +1,12 @@
-// Copyright 2023 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2023, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 
 import 'package:devtools_app_shared/ui.dart';
 import 'package:devtools_shared/devtools_extensions.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../shared/analytics/analytics.dart' as ga;
 import '../shared/analytics/constants.dart' as gac;
@@ -172,9 +172,9 @@ class ExtensionSetting extends StatelessWidget {
       ),
     ];
     final theme = Theme.of(context);
-    final extensionName = extension.name.toLowerCase();
+    final packageName = extension.packageName.toLowerCase();
     return ValueListenableBuilder(
-      valueListenable: extensionService.enabledStateListenable(extensionName),
+      valueListenable: extensionService.enabledStateListenable(packageName),
       builder: (context, enabledState, _) {
         return Padding(
           padding: const EdgeInsets.only(bottom: denseSpacing),
@@ -182,7 +182,7 @@ class ExtensionSetting extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'package:$extensionName',
+                'package:$packageName',
                 overflow: TextOverflow.ellipsis,
                 style: theme.fixedFontStyle,
               ),

@@ -1,6 +1,6 @@
-// Copyright 2018 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2018, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 // This code is directly based on src/io/flutter/inspector/EvalOnDartLibrary.java
 // If you add a method to this class you should also add it to EvalOnDartLibrary.java
@@ -36,9 +36,13 @@ class EvalOnDartLibrary extends DisposableController
     _libraryRef = Completer<LibraryRef>();
 
     // For evals in tests, we will pass the isolateId into the constructor.
-    isolate ??= serviceManager.isolateManager.selectedIsolate;
-    addAutoDisposeListener(isolate, () => _init(isolate!.value));
-    _init(isolate.value);
+    final effectiveIsolate =
+        isolate ?? serviceManager.isolateManager.selectedIsolate;
+    addAutoDisposeListener(
+      effectiveIsolate,
+      () => _init(effectiveIsolate.value),
+    );
+    _init(effectiveIsolate.value);
   }
 
   /// Whether to wait for one request to complete before issuing another
@@ -418,43 +422,50 @@ class EvalOnDartLibrary extends DisposableController
       isAlive: isAlive,
     );
 
-    final readerId = await safeEval(
-      // since we are awaiting the Future, we need to make sure that during the awaiting,
-      // the "reader" is not GCed
-      'widgetInspectorService.toId(<dynamic>[], "$readerGroup")',
-      isAlive: isAlive,
-      scope: {'widgetInspectorService': widgetInspectorServiceRef.id!},
-    ).then((ref) => ref.valueAsString!);
-
     await safeEval(
       '() async {'
-      '  final reader = widgetInspectorService.toObject("$readerId", "$readerGroup") as List;'
-      '  /* Keep a strong reference to `reader` in the target app to prevent it'
-      '     from being garbage collected by Chrome/VM before the future resolves.'
-      '     Without this, the reader is only weakly referenced by the inspector'
-      '     service and is aggressively GCed, causing a TypeError/TimeoutException'
-      '     or failing the assertion that the retrieved result length is 1 or 2.'
-      '     We use Future.delayed in a loop instead of Timer because Future is in'
-      '     dart:core and guaranteed to be resolved without requiring dart:async. */'
-      '  bool isDone = false;'
-      '  () async {'
-      '    int bufferTicks = 0;'
-      '    /* Stop pinning after a 1-second buffer when the future has completed. */'
-      '    while (!isDone && ++bufferTicks <=20) {'
-      '      final _ = reader;'
-      '      await Future.delayed(const Duration(milliseconds: 50));'
-      '    }'
-      '  }();'
+      '  String? readerId;'
       '  try {'
+      '    final reader = <dynamic>[];'
+      '    readerId = widgetInspectorService.toId(reader, "$readerGroup") as String;'
+      '    try {'
       // Cast as dynamic so that it is possible to await Future<void>
-      '    dynamic result = ($expression) as dynamic;'
-      '    reader.add(result);'
-      '  } catch (err, stack) {'
-      '    reader.add(err);'
-      '    reader.add(stack);'
-      '  } finally {'
-      '    isDone = true;'
-      '    postEvent("future_completed", {"future_id": $futureId, "client_id": $_clientId});'
+      '      dynamic result = ($expression) as dynamic;'
+      '      reader.add(result);'
+      '    } catch (err, stack) {'
+      '      reader.add(err);'
+      '      reader.add(stack);'
+      '    } finally {'
+      '      postEvent("future_completed", {'
+      '        "future_id": $futureId,'
+      '        "client_id": $_clientId,'
+      '        "reader_id": readerId,'
+      '      });'
+      '      /* Keep a strong reference to `reader` in the target app to prevent it'
+      '         from being garbage collected by Chrome/VM before DevTools retrieves it.'
+      '         Without this, the reader is only weakly referenced by the inspector'
+      '         service and is aggressively GCed, causing a TypeError/TimeoutException'
+      '         or failing the assertion that the retrieved result length is 1 or 2.'
+      '         We use Future.delayed in a loop instead of Timer because Future is in'
+      '         dart:core and guaranteed to be resolved without requiring dart:async. */'
+      '      for (int i = 0; i < 200; i++) {'
+      '        await Future.delayed(const Duration(milliseconds: 50));'
+      '        try {'
+      '          if (widgetInspectorService.toObject(readerId!, "$readerGroup") == null) {'
+      '            break;'
+      '          }'
+      '        } catch (_) {'
+      '          break;'
+      '        }'
+      '        final _ = reader.length;'
+      '      }'
+      '    }'
+      '  } catch (err) {'
+      '    postEvent("future_completed", {'
+      '      "future_id": $futureId,'
+      '      "client_id": $_clientId,'
+      '      "error": err.toString(),'
+      '    });'
       '  }'
       '}()',
       isAlive: isAlive,
@@ -465,7 +476,15 @@ class EvalOnDartLibrary extends DisposableController
       },
     );
 
-    await future;
+    final event = await future;
+    if (event.extensionData?.data['error'] != null) {
+      throw UnknownEvalException(
+        expression: expression,
+        scope: scope,
+        exception: event.extensionData!.data['error'],
+      );
+    }
+    final readerId = event.extensionData!.data['reader_id'] as String;
 
     final resultRef = await evalInstance(
       '() {'
@@ -590,7 +609,7 @@ class EvalOnDartLibrary extends DisposableController
     // This is an optimization to avoid sending stale requests across the wire.
     void wrappedRequest() async {
       if (isAlive != null && isAlive.disposed || disposed) {
-        response.complete(null);
+        response.complete();
         return;
       }
       try {
@@ -598,11 +617,11 @@ class EvalOnDartLibrary extends DisposableController
         if (!disposed && value is! Sentinel) {
           response.complete(value);
         } else {
-          response.complete(null);
+          response.complete();
         }
       } catch (e) {
         if (disposed || isAlive?.disposed == true) {
-          response.complete(null);
+          response.complete();
         } else {
           response.completeError(e);
         }
@@ -614,7 +633,7 @@ class EvalOnDartLibrary extends DisposableController
       wrappedRequest();
     } else {
       if (isAlive != null && isAlive.disposed || disposed) {
-        response.complete(null);
+        response.complete();
         return response.future;
       }
 

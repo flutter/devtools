@@ -1,6 +1,6 @@
-// Copyright 2019 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2019, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 /// Parse text containing ANSI color escape codes.
 class AnsiParser {
@@ -147,6 +147,10 @@ class AnsiParser {
         _fg = null;
       } else if (num == 49) {
         _bg = null;
+      } else if (num == 53) {
+        _style = _style | StyledText.kOverline;
+      } else if (num == 55) {
+        _style = _style & ~StyledText.kOverline;
       } else if ((num >= 30) && (num < 38)) {
         _fg = _ansiColors[0][(num - 30)];
       } else if ((num >= 40) && (num < 48)) {
@@ -319,6 +323,7 @@ class StyledText {
   static const kBlink = 32;
   static const kReverse = 64;
   static const kInvisible = 128;
+  static const kOverline = 256;
 
   final String text;
   final int textStyle;
@@ -326,4 +331,16 @@ class StyledText {
   final List<int>? bgColor;
 
   bool get bold => (textStyle & kBold) == kBold;
+
+  /// Whether this text is italic (SGR code 3).
+  bool get italic => (textStyle & kItalic) == kItalic;
+
+  /// Whether this text is underlined (SGR code 4).
+  bool get underline => (textStyle & kUnderline) == kUnderline;
+
+  /// Whether this text is struck through (SGR code 9).
+  bool get strikethrough => (textStyle & kStrikethrough) == kStrikethrough;
+
+  /// Whether this text has a line above it (SGR code 53).
+  bool get overline => (textStyle & kOverline) == kOverline;
 }

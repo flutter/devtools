@@ -1,6 +1,6 @@
-// Copyright 2020 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2020, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 import 'dart:math';
@@ -9,9 +9,9 @@ import 'package:async/async.dart';
 import 'package:devtools_app_shared/ui.dart';
 import 'package:devtools_app_shared/utils.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../primitives/trees.dart';
 import '../primitives/utils.dart';
@@ -287,6 +287,9 @@ class AutoComplete extends StatefulWidget {
   /// [onTap] method to call when item in drop-down list is tapped.
   /// [bottom] display drop-down below (true) the TextField or above (false)
   /// the TextField.
+  /// [keepEndVisible] when an entry is too long for the drop-down, clip its
+  /// start instead of its end (e.g. so the file name of a long path stays
+  /// visible).
   const AutoComplete(
     this.controller, {
     super.key,
@@ -294,6 +297,7 @@ class AutoComplete extends StatefulWidget {
     required this.onTap,
     bool bottom = true, // If false placed above.
     bool maxWidth = true,
+    this.keepEndVisible = false,
   }) : isBottom = bottom,
        isMaxWidth = maxWidth;
 
@@ -302,6 +306,7 @@ class AutoComplete extends StatefulWidget {
   final SelectAutoComplete onTap;
   final bool isBottom;
   final bool isMaxWidth;
+  final bool keepEndVisible;
 
   @override
   AutoCompleteState createState() => AutoCompleteState();
@@ -315,17 +320,15 @@ class AutoCompleteState extends State<AutoComplete> with AutoDisposeMixin {
     final autoComplete = context.widget as AutoComplete;
     final controller = autoComplete.controller;
     final searchFieldKey = autoComplete.searchFieldKey;
-    final onTap = autoComplete.onTap;
-    final bottom = autoComplete.isBottom;
-    final isMaxWidth = autoComplete.isMaxWidth;
 
     addAutoDisposeListener(controller.searchAutoCompleteNotifier, () {
       controller.handleAutoCompleteOverlay(
         context: context,
         searchFieldKey: searchFieldKey,
-        onTap: onTap,
-        bottom: bottom,
-        maxWidth: isMaxWidth,
+        onTap: widget.onTap,
+        bottom: widget.isBottom,
+        maxWidth: widget.isMaxWidth,
+        keepEndVisible: widget.keepEndVisible,
       );
     });
   }
@@ -396,6 +399,7 @@ class AutoCompleteState extends State<AutoComplete> with AutoDisposeMixin {
           onTap: autoComplete.onTap,
           highlightColor: colorScheme.autoCompleteHighlightColor,
           defaultColor: colorScheme.surface,
+          keepEndVisible: autoComplete.keepEndVisible,
         ),
       );
     }
@@ -462,6 +466,7 @@ class AutoCompleteTile extends StatelessWidget {
     required this.onTap,
     required this.highlightColor,
     required this.defaultColor,
+    this.keepEndVisible = false,
   });
 
   final TextSpan textSpan;
@@ -470,6 +475,10 @@ class AutoCompleteTile extends StatelessWidget {
   final SelectAutoComplete onTap;
   final Color highlightColor;
   final Color defaultColor;
+
+  /// Whether to clip the start of the text instead of its end when the text
+  /// does not fit.
+  final bool keepEndVisible;
 
   @override
   Widget build(BuildContext context) {
@@ -494,11 +503,40 @@ class AutoCompleteTile extends StatelessWidget {
                   : defaultColor,
               padding: const EdgeInsets.symmetric(horizontal: denseSpacing),
               alignment: Alignment.centerLeft,
-              child: Text.rich(textSpan, maxLines: 1),
+              child: keepEndVisible
+                  ? _EndVisibleText(textSpan)
+                  : Text.rich(textSpan, maxLines: 1),
             );
           },
         ),
       ),
+    );
+  }
+}
+
+/// Single-line text that is left-aligned when it fits and shows its end,
+/// clipping its start, when it does not.
+class _EndVisibleText extends StatelessWidget {
+  const _EndVisibleText(this.textSpan);
+
+  final TextSpan textSpan;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return ClipRect(
+          child: OverflowBox(
+            minWidth: constraints.maxWidth,
+            maxWidth: double.infinity,
+            alignment: Alignment.centerRight,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text.rich(textSpan, maxLines: 1, softWrap: false),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -633,6 +671,7 @@ mixin AutoCompleteSearchControllerMixin on SearchControllerMixin {
     required SelectAutoComplete onTap,
     bool bottom = true,
     bool maxWidth = true,
+    bool keepEndVisible = false,
   }) {
     return OverlayEntry(
       builder: (context) {
@@ -642,6 +681,7 @@ mixin AutoCompleteSearchControllerMixin on SearchControllerMixin {
           onTap: onTap,
           bottom: bottom,
           maxWidth: maxWidth,
+          keepEndVisible: keepEndVisible,
         );
       },
     );
@@ -663,6 +703,7 @@ mixin AutoCompleteSearchControllerMixin on SearchControllerMixin {
     required SelectAutoComplete onTap,
     bool bottom = true,
     bool maxWidth = true,
+    bool keepEndVisible = false,
   }) {
     if (autoCompleteOverlay != null) {
       closeAutoCompleteOverlay();
@@ -673,6 +714,7 @@ mixin AutoCompleteSearchControllerMixin on SearchControllerMixin {
       onTap: onTap,
       bottom: bottom,
       maxWidth: maxWidth,
+      keepEndVisible: keepEndVisible,
     );
 
     Overlay.of(context).insert(autoCompleteOverlay!);

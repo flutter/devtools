@@ -1,10 +1,11 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:devtools_app/devtools_app.dart';
 import 'package:devtools_app/src/screens/deep_link_validation/deep_links_model.dart';
 import 'package:devtools_app/src/screens/deep_link_validation/deep_links_services.dart';
+import 'package:devtools_shared/devtools_deeplink.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart';
 import 'package:http/testing.dart';
@@ -58,6 +59,7 @@ class TestDeepLinksController extends DeepLinksController {
   bool hasAndroidDomainErrors = false;
   String iosValidationResponse = '';
   List<String> fakeIosDomains = [];
+  String? fakeIosError;
 
   late DeepLinksService _deepLinksService;
 
@@ -74,9 +76,9 @@ class TestDeepLinksController extends DeepLinksController {
     androidAppLinks[selectedAndroidVariantIndex.value] = fakeAppLinkSettings(
       fakeAndroidDeepLinks,
     );
-    iosLinks[selectedIosConfigurationIndex.value] = fakeUniversalLinkSettings(
-      fakeIosDomains,
-    );
+    iosLinks[selectedIosConfigurationIndex.value] = fakeIosError != null
+        ? UniversalLinkSettings.error(fakeIosError!)
+        : fakeUniversalLinkSettings(fakeIosDomains);
 
     await super.validateLinks();
   }

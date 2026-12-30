@@ -1,6 +1,6 @@
-// Copyright 2020 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2020, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 import 'dart:convert';
@@ -135,43 +135,31 @@ void _mockFlutterAssets() {
 // TODO(https://github.com/flutter/devtools/issues/6215): remove this helper.
 /// Load fonts used by the devtool for golden-tests to use them
 Future<void> loadFonts() async {
-  // source: https://medium.com/swlh/test-your-flutter-widgets-using-golden-files-b533ac0de469
-
-  //https://github.com/flutter/flutter/issues/20907
-  if (Directory.current.path.endsWith('/test')) {
-    Directory.current = Directory.current.parent;
-  }
+  TestWidgetsFlutterBinding.ensureInitialized();
 
   const fonts = {
     'Roboto': [
-      'fonts/Roboto/Roboto-Thin.ttf',
-      'fonts/Roboto/Roboto-Light.ttf',
-      'fonts/Roboto/Roboto-Regular.ttf',
-      'fonts/Roboto/Roboto-Medium.ttf',
-      'fonts/Roboto/Roboto-Bold.ttf',
-      'fonts/Roboto/Roboto-Black.ttf',
+      'packages/devtools_app_shared/fonts/Roboto/Roboto-Thin.ttf',
+      'packages/devtools_app_shared/fonts/Roboto/Roboto-Light.ttf',
+      'packages/devtools_app_shared/fonts/Roboto/Roboto-Regular.ttf',
+      'packages/devtools_app_shared/fonts/Roboto/Roboto-Medium.ttf',
+      'packages/devtools_app_shared/fonts/Roboto/Roboto-Bold.ttf',
+      'packages/devtools_app_shared/fonts/Roboto/Roboto-Black.ttf',
     ],
     'RobotoMono': [
-      'fonts/Roboto_Mono/RobotoMono-Thin.ttf',
-      'fonts/Roboto_Mono/RobotoMono-Light.ttf',
-      'fonts/Roboto_Mono/RobotoMono-Regular.ttf',
-      'fonts/Roboto_Mono/RobotoMono-Medium.ttf',
-      'fonts/Roboto_Mono/RobotoMono-Bold.ttf',
+      'packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Thin.ttf',
+      'packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Light.ttf',
+      'packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Regular.ttf',
+      'packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Medium.ttf',
+      'packages/devtools_app_shared/fonts/Roboto_Mono/RobotoMono-Bold.ttf',
     ],
-    'Octicons': ['fonts/Octicons.ttf'],
   };
 
   final loadFontsFuture = fonts.entries.map((entry) async {
     final loader = FontLoader(entry.key);
-
-    for (final path in entry.value) {
-      final fontData = File(path).readAsBytes().then((bytes) {
-        return ByteData.view(Uint8List.fromList(bytes).buffer);
-      });
-
-      loader.addFont(fontData);
+    for (final assetPath in entry.value) {
+      loader.addFont(rootBundle.load(assetPath));
     }
-
     await loader.load();
   });
 

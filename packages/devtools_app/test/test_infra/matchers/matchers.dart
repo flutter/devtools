@@ -1,6 +1,6 @@
-// Copyright 2019 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2019, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 // ignore_for_file: avoid_print
 
@@ -135,13 +135,12 @@ class AlwaysTrueMatcher extends Matcher {
   }
 }
 
-// TODO(https://github.com/flutter/devtools/issues/4060): add a check to the
-// bots script that verifies we never use [matchesGoldenFile] directly.
 /// A matcher for testing DevTools goldens which will always return true when
 /// the platform is not MacOS.
 ///
 /// This should always be used instead of [matchesGoldenFile] for testing
-/// DevTools golden images.
+/// DevTools golden images. `dt repo-check` fails if [matchesGoldenFile] is
+/// called directly anywhere else.
 Matcher matchesDevToolsGolden(Object key) {
   return golden_matcher.matchesDevToolsGolden(key);
 }

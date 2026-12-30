@@ -1,6 +1,6 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:collection';
 import 'dart:math';
@@ -162,12 +162,17 @@ class Uint8ListRingBuffer {
   /// Merges all the data in this ring buffer into a single [Uint8List] and
   /// returns it.
   Uint8List get merged {
-    final allBytes = BytesBuilder();
-    debugTimeSync(
-      () => data.forEach(allBytes.add),
-      debugName: 'Uint8ListRingBuffer.mergeAllData',
-    );
-    return allBytes.takeBytes();
+    // Allocate exactly once at the final size. A [BytesBuilder] over-allocates
+    // up to the next power of two, which is costly for very large traces.
+    final merged = Uint8List(size);
+    debugTimeSync(() {
+      var offset = 0;
+      for (final chunk in data) {
+        merged.setRange(offset, offset + chunk.length, chunk);
+        offset += chunk.length;
+      }
+    }, debugName: 'Uint8ListRingBuffer.mergeAllData');
+    return merged;
   }
 
   void clear() {

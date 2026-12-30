@@ -1,6 +1,6 @@
-// Copyright 2019 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2019, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 /// @docImport '../../framework/scaffold/scaffold.dart';
 /// @docImport '../offline/offline_data.dart';
@@ -9,15 +9,15 @@ library;
 
 import 'package:collection/collection.dart';
 import 'package:devtools_app_shared/service.dart';
+import 'package:devtools_app_shared/service_extensions.dart' as extensions;
 import 'package:devtools_app_shared/shared.dart';
 import 'package:devtools_app_shared/ui.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../globals.dart';
 import '../primitives/listenable.dart';
-import '../ui/icons.dart';
 import '../ui/utils.dart';
 
 final _log = Logger('screen.dart');
@@ -75,9 +75,7 @@ enum ScreenMetaData {
   debugger(
     'debugger',
     title: 'Debugger',
-    // TODO(kenz): see if we can use a meterial icon or an asset icon so that
-    // we can remove the Octicons font family.
-    icon: Octicons.bug,
+    icon: Icons.bug_report_outlined,
     requiresDebugBuild: true,
     tutorialVideoTimestamp: '?t=513',
   ),
@@ -103,13 +101,6 @@ enum ScreenMetaData {
     title: 'Accessibility',
     icon: Icons.accessibility,
     requiresFlutter: true,
-  ),
-  provider(
-    'provider',
-    title: 'Provider',
-    icon: Icons.attach_file,
-    requiresLibrary: 'package:provider/',
-    requiresDebugBuild: true,
   ),
   appSize(
     'app-size',
@@ -155,6 +146,7 @@ enum ScreenMetaData {
     this.requiresAdvancedDeveloperMode = false,
     this.supportsWebServerDevice = false,
     this.worksWithOfflineData = false,
+    // ignore: unused_element_parameter, this is used in internally.
     this.requiresLibrary,
     this.tutorialVideoTimestamp,
     this.tutorialVideoUrl,
@@ -564,6 +556,18 @@ abstract class Screen {
     return (show: false, disabledReason: ScreenDisabledReason.requiresFlutter);
   }
   if (screen.requiresDebugBuild && connectedApp.isProfileBuildNow == true) {
+    // Build mode is inferred from expression evaluation. A debug-only service
+    // extension identifies a debug app whose expressions could not be compiled,
+    // for example when connecting without Flutter Tools.
+    if (connectedApp.isFlutterAppNow == true &&
+        serviceManager.serviceExtensionManager.isServiceExtensionAvailable(
+          extensions.debugAllowBanner.extension,
+        )) {
+      return (
+        show: false,
+        disabledReason: ScreenDisabledReason.expressionEvaluationUnavailable,
+      );
+    }
     _log.finest('screen requires debug build: returning false');
     return (
       show: false,
@@ -604,6 +608,12 @@ enum ScreenDisabledReason {
   requiresDartLibrary(null),
   requiresDartVm('requires the Dart VM, but it is not available.'),
   requiresDebugBuild('only supports debug builds.'),
+
+  /// A Flutter debug app was detected, but expression evaluation failed.
+  expressionEvaluationUnavailable(
+    'could not evaluate expressions. Try running "flutter attach" and '
+    'reconnecting DevTools.',
+  ),
   requiresFlutter('only supports Flutter applications.'),
   requiresAdvancedDeveloperMode(
     'only works when Advanced Developer Mode is enabled',

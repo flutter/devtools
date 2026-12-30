@@ -1,6 +1,6 @@
-// Copyright 2018 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2018, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 // This code is directly based on src/io/flutter/InspectorService.java.
 //
@@ -14,11 +14,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer';
 
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:devtools_app_shared/service.dart';
 import 'package:devtools_app_shared/service_extensions.dart';
 import 'package:devtools_app_shared/ui.dart';
 import 'package:devtools_app_shared/utils.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:vm_service/vm_service.dart';
 
@@ -922,6 +922,24 @@ abstract class InspectorObjectGroupBase
   }
 
   @override
+  Future<RemoteDiagnosticsNode?> getDetailsSubtree(
+    RemoteDiagnosticsNode? node, {
+    int subtreeDepth = 2,
+  }) async {
+    if (node == null || node.valueRef.id == null) return null;
+    return parseDiagnosticsNodeDaemon(
+      invokeServiceMethodDaemonParams(
+        WidgetInspectorServiceExtensions.getDetailsSubtree.name,
+        {
+          'objectGroup': groupName,
+          'arg': node.valueRef.id,
+          'subtreeDepth': subtreeDepth.toString(),
+        },
+      ),
+    );
+  }
+
+  @override
   bool isLocalClass(RemoteDiagnosticsNode node) =>
       inspectorService.isLocalClass(node);
 }
@@ -1252,7 +1270,7 @@ class InspectorObjectGroupManager {
   void _setNextNull() {
     _next = null;
     if (_pendingNext != null) {
-      _pendingNext!.complete(null);
+      _pendingNext!.complete();
       _pendingNext = null;
     }
   }

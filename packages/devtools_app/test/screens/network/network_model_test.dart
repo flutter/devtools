@@ -1,6 +1,6 @@
-// Copyright 2020 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2020, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:convert';
 
@@ -413,15 +413,6 @@ void main() {
       expect(httpPut.port, 43684);
       expect(httpPatch.port, 43864);
       expect(httpWsHandshake.port, 56744);
-    });
-
-    test('durationDisplay returns correct value', () {
-      expect(httpGet.durationDisplay, 'Duration: 811.7 ms');
-      expect(httpGetWithError.durationDisplay, 'Duration: 2029.5 ms');
-      expect(httpPost.durationDisplay, 'Duration: 1508.0 ms');
-      expect(httpPut.durationDisplay, 'Duration: 1325.8 ms');
-      expect(httpPatch.durationDisplay, 'Duration: 1243.7 ms');
-      expect(httpWsHandshake.durationDisplay, 'Duration: 41.4 ms');
     });
 
     test('isValid returns correct value', () {

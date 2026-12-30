@@ -1,6 +1,6 @@
-// Copyright 2018 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2018, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 /// @docImport '../app.dart';
 library;
@@ -18,6 +18,7 @@ import 'package:vm_service/vm_service.dart';
 
 import '../extensions/extension_service.dart';
 import '../screens/debugger/breakpoint_manager.dart';
+import '../service/message_port_connection.dart';
 import '../service/service_manager.dart';
 import '../service/vm_service_wrapper.dart';
 import '../shared/analytics/analytics.dart' as ga;
@@ -133,36 +134,43 @@ extension FrameworkCore on Never {
       return true;
     }
 
-    final uri = normalizeVmServiceUri(serviceUriAsString);
+    final uri =
+        parseMessagePortUri(serviceUriAsString) ??
+        normalizeVmServiceUri(serviceUriAsString, uriCheck: (_) => true);
     if (uri != null) {
       vmServiceInitializationInProgress = true;
       _lastServiceUriAsString = serviceUriAsString;
       final finishedCompleter = Completer<void>();
 
       try {
-        final service = await connect<VmServiceWrapper>(
-          uri: uri,
-          finishedCompleter: finishedCompleter,
-          serviceFactory:
-              ({
-                // ignore: avoid-dynamic, mirrors types of [VmServiceFactory].
-                required Stream<dynamic> /*String|List<int>*/ inStream,
-                required void Function(String message) writeMessage,
-                Log? log,
-                DisposeHandler? disposeHandler,
-                Future? streamClosed,
-                String? wsUri,
-                bool trackFutures = false,
-              }) => VmServiceWrapper.defaultFactory(
-                inStream: inStream,
-                writeMessage: writeMessage,
-                log: log,
-                disposeHandler: disposeHandler,
-                streamClosed: streamClosed,
-                wsUri: wsUri,
-                trackFutures: integrationTestMode,
-              ),
-        );
+        final service = isMessagePortUri(uri)
+            ? await connectWithMessagePort(
+                uri: uri,
+                finishedCompleter: finishedCompleter,
+              )
+            : await connect<VmServiceWrapper>(
+                uri: uri,
+                finishedCompleter: finishedCompleter,
+                serviceFactory:
+                    ({
+                      // ignore: avoid-dynamic, mirrors types of [VmServiceFactory].
+                      required Stream<dynamic> /*String|List<int>*/ inStream,
+                      required void Function(String message) writeMessage,
+                      Log? log,
+                      DisposeHandler? disposeHandler,
+                      Future? streamClosed,
+                      String? wsUri,
+                      bool trackFutures = false,
+                    }) => VmServiceWrapper.defaultFactory(
+                      inStream: inStream,
+                      writeMessage: writeMessage,
+                      log: log,
+                      disposeHandler: disposeHandler,
+                      streamClosed: streamClosed,
+                      wsUri: wsUri,
+                      trackFutures: integrationTestMode,
+                    ),
+              );
 
         await serviceConnection.serviceManager.vmServiceOpened(
           service,

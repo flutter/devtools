@@ -1,9 +1,17 @@
-// Copyright 2019 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2019, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 /// All server APIs prefix:
 const apiPrefix = 'api/';
+
+/// Custom HTTP header included on DevTools server API requests to force a CORS
+/// preflight `OPTIONS` request in browsers and prevent simple cross-origin
+/// `POST` requests.
+///
+/// This value must match the header sent in
+/// `packages/devtools_app/web/flutter_bootstrap.js`.
+const devToolsRequestHeader = 'X-DevTools-Request';
 
 /// Key used for any request or response to specify a value argument.
 const apiParameterValueKey = 'value';
@@ -105,10 +113,17 @@ abstract class ExtensionsApi {
       '${apiPrefix}serveAvailableExtensions';
 
   /// The property name for the query parameter passed along with
+  /// [apiServeAvailableExtensions] requests to the server that specifies the
+  /// VM service URI of the connected application whose runtime extensions are
+  /// being queried.
+  static const vmServiceUriPropertyName = 'vmServiceUri';
+
+  /// The property name for the query parameter passed along with
   /// extension-related requests to the server that describes the package root
   /// for the app whose extensions are being queried.
   ///
   /// This field is a `file://` URI string and NOT a path.
+  @Deprecated('Use vmServiceUriPropertyName instead.')
   static const packageRootUriPropertyName = 'packageRootUri';
 
   /// The property name for the query parameter, passed along with
@@ -135,6 +150,11 @@ abstract class ExtensionsApi {
   /// [apiExtensionEnabledState] requests to the server that describes the
   /// name of the extension whose state is being queried.
   static const extensionNamePropertyName = 'name';
+
+  /// The property name for the query parameter optionally passed along with
+  /// [apiExtensionEnabledState] requests to the server that describes the
+  /// package name providing the extension.
+  static const extensionPackagePropertyName = 'package';
 
   /// The property name for the query parameter that is optionally passed along
   /// with [apiExtensionEnabledState] requests to the server to set the

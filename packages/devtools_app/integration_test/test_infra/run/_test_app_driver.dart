@@ -1,6 +1,6 @@
-// Copyright 2022 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2022, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 import 'dart:convert';
@@ -15,7 +15,12 @@ class TestFlutterApp extends IntegrationTestApp {
   TestFlutterApp({
     String appPath = 'test/test_infra/fixtures/flutter_app',
     TestAppDevice appDevice = TestAppDevice.flutterTester,
-  }) : super(appPath, appDevice);
+    bool headless = false,
+  }) : _headless = headless,
+       super(appPath, appDevice);
+
+  /// Whether to run web tests headlessly.
+  final bool _headless;
 
   String? _currentRunningAppId;
 
@@ -30,6 +35,8 @@ class TestFlutterApp extends IntegrationTestApp {
         testAppDevice.argName,
         // Do not serve DevTools from Flutter Tools.
         '--no-devtools',
+        if (_headless && testAppDevice == TestAppDevice.flutterChrome)
+          '--web-run-headless',
       ],
       workingDirectory: testAppPath,
     );

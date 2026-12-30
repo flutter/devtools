@@ -1,15 +1,16 @@
-// Copyright 2026 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2026, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:devtools_app_shared/ui.dart';
 import 'package:devtools_app_shared/utils.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../shared/framework/screen.dart';
 import '../../shared/globals.dart';
 import 'accessibility_controller.dart';
 import 'overrides_pane.dart';
+import 'semantics_node_details_pane.dart';
 import 'semantics_tree_pane.dart';
 
 export 'overrides_pane.dart';
@@ -37,6 +38,12 @@ class _AccessibilityScreenBodyState extends State<AccessibilityScreenBody>
   // ignore: unused-code, temporarily ignore since this screen is under active development.
   late AccessibilityController controller;
 
+  /// The initial split fractions for the three screen panes:
+  /// - [AccessibilitySemanticsTreePane]: 35%
+  /// - [SemanticsNodeDetailsPane]: 35%
+  /// - [AccessibilityOverridesPane]: 30%
+  static const _initialFractions = [0.35, 0.35, 0.3];
+
   @override
   void initState() {
     super.initState();
@@ -49,9 +56,10 @@ class _AccessibilityScreenBodyState extends State<AccessibilityScreenBody>
     final splitAxis = _splitAxisFor(context);
     return SplitPane(
       axis: splitAxis,
-      initialFractions: const [0.6, 0.4],
+      initialFractions: _initialFractions,
       children: const [
         AccessibilitySemanticsTreePane(),
+        SemanticsNodeDetailsPane(),
         AccessibilityOverridesPane(),
       ],
     );

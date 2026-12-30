@@ -1,6 +1,6 @@
-// Copyright 2022 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2022, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 import 'dart:convert';
@@ -118,6 +118,9 @@ class TimelineEventsController extends PerformanceFeatureController
 
   int _nextPollStartMicros = 0;
 
+  /// The most recent pull of the VM timeline, if any.
+  Future<void>? _latestPull;
+
   /// The number of requests per second that we allow for pulling the VM
   /// timeline.
   ///
@@ -128,6 +131,10 @@ class TimelineEventsController extends PerformanceFeatureController
   static const _timelinePollingInterval = Duration(seconds: 10);
 
   RateLimiter? _timelinePollingRateLimiter;
+
+  /// Whether the connected app uses a timeline recorder, such as systrace,
+  /// that does not store timeline events in the VM.
+  bool _vmTimelineUnavailable = false;
 
   @override
   Future<void> init() async {
@@ -155,10 +162,11 @@ class TimelineEventsController extends PerformanceFeatureController
 
     // Load available timeline events.
     await forceRefresh();
+    if (_vmTimelineUnavailable) return;
 
     _timelinePollingRateLimiter = RateLimiter(
       _timelinePollingRateLimit,
-      _pullPerfettoVmTimeline,
+      _maybePullPerfettoVmTimeline,
     );
 
     // Poll for new timeline events.
@@ -170,7 +178,44 @@ class TimelineEventsController extends PerformanceFeatureController
     });
   }
 
-  Future<void> _pullPerfettoVmTimeline({bool isInitialPull = false}) async {
+  /// Pulls the VM timeline, unless the VM has already reported that it does
+  /// not store timeline events for the connected app's recorder.
+  ///
+  /// The VM answers with [RPCErrorKind.kInvalidTimelineRequest] for recorders
+  /// such as systrace, so that error is handled here instead of failing
+  /// [init]. Any other error is rethrown.
+  Future<void> _maybePullPerfettoVmTimeline() async {
+    if (_vmTimelineUnavailable) return;
+    try {
+      await _pullPerfettoVmTimeline();
+    } on RPCError catch (e) {
+      if (e.code != RPCErrorKind.kInvalidTimelineRequest.code) rethrow;
+      _vmTimelineUnavailable = true;
+      _log.info(e.details ?? e.message);
+      pushVmTimelineUnavailableWarning();
+    }
+  }
+
+  /// Pulls the VM timeline events that have not been received yet.
+  ///
+  /// Pulls can be started by polling, [forceRefresh], and
+  /// [pullLatestTimelineEvents], so each pull waits for the previous one to
+  /// finish. Otherwise two pulls could request the same time range and add
+  /// the same events to the trace twice.
+  Future<void> _pullPerfettoVmTimeline({bool isInitialPull = false}) {
+    final previousPull = _latestPull;
+    return _latestPull = () async {
+      if (previousPull != null) {
+        // Errors from the previous pull are handled by its own caller.
+        await previousPull.catchError((_) {});
+      }
+      await _pullPerfettoVmTimelineHelper(isInitialPull: isInitialPull);
+    }();
+  }
+
+  Future<void> _pullPerfettoVmTimelineHelper({
+    bool isInitialPull = false,
+  }) async {
     final service = serviceConnection.serviceManager.service;
     if (service == null) return;
     final currentVmTime = await service.getVMTimelineMicros();
@@ -337,9 +382,21 @@ class TimelineEventsController extends PerformanceFeatureController
 
   Future<void> _forceRefresh() async {
     debugTraceCallback(() => _log.info('[forceRefresh]'));
-    await _pullPerfettoVmTimeline();
+    await _maybePullPerfettoVmTimeline();
     processTrackEvents();
     await loadPerfettoTrace();
+  }
+
+  /// Pulls any timeline events from the VM that have not been received yet.
+  ///
+  /// Unlike [forceRefresh], this does not reload the Perfetto trace viewer.
+  Future<void> pullLatestTimelineEvents() async {
+    try {
+      await _pullPerfettoVmTimeline();
+    } catch (e, st) {
+      // Don't block the export of the data we already have.
+      _log.warning('Failed to pull the latest timeline events.', e, st);
+    }
   }
 
   void processTrackEvents() {
@@ -491,18 +548,19 @@ class TimelineEventsController extends PerformanceFeatureController
   }
 
   void _maybePushNoTimelineEventsWarning() {
-    if (isActiveFeature) {
+    if (isActiveFeature && !_vmTimelineUnavailable) {
       pushNoTimelineEventsAvailableWarning();
     }
   }
 
   @override
   Future<void> setOfflineData(OfflinePerformanceData offlineData) async {
-    if (offlineData.perfettoTraceBinary != null) {
-      _updatePerfettoTrace(offlineData.perfettoTraceBinary!);
+    final perfettoTraceBinary = offlineData.perfettoTraceBinary;
+    if (perfettoTraceBinary != null && perfettoTraceBinary.isNotEmpty) {
+      _updatePerfettoTrace(perfettoTraceBinary);
+      processTrackEvents();
+      await loadPerfettoTrace();
     }
-    processTrackEvents();
-    await loadPerfettoTrace();
 
     if (offlineData.selectedFrame != null) {
       perfettoController.scrollToTimeRange(

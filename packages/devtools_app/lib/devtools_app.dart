@@ -1,6 +1,6 @@
-// Copyright 2018 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2018, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 export 'src/app.dart';
 export 'src/extensions/extension_service.dart';
@@ -12,6 +12,8 @@ export 'src/framework/scaffold/app_bar.dart';
 export 'src/framework/scaffold/status_line.dart';
 export 'src/screens/accessibility/accessibility_controller.dart';
 export 'src/screens/accessibility/accessibility_screen.dart';
+export 'src/screens/accessibility/semantics_node_details_pane.dart';
+export 'src/screens/accessibility/semantics_node_model.dart';
 export 'src/screens/app_size/app_size_controller.dart';
 export 'src/screens/app_size/app_size_screen.dart';
 export 'src/screens/debugger/breakpoint_manager.dart';
@@ -56,7 +58,6 @@ export 'src/screens/profiler/cpu_profile_model.dart';
 export 'src/screens/profiler/profiler_screen.dart';
 export 'src/screens/profiler/profiler_screen_controller.dart';
 export 'src/screens/profiler/sampling_rate.dart';
-export 'src/screens/provider/provider_screen.dart';
 export 'src/screens/vm_developer/object_inspector/class_hierarchy_explorer.dart';
 export 'src/screens/vm_developer/object_inspector/class_hierarchy_explorer_controller.dart';
 export 'src/screens/vm_developer/object_inspector/object_inspector_view_controller.dart';

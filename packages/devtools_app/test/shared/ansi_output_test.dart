@@ -1,6 +1,6 @@
-// Copyright 2020 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2020, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 @TestOn('chrome')
 library;
@@ -11,8 +11,8 @@ import 'package:devtools_app/src/shared/primitives/ansi_utils.dart';
 import 'package:devtools_app_shared/utils.dart';
 import 'package:devtools_test/devtools_test.dart';
 import 'package:devtools_test/helpers.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mockito/mockito.dart';
 
 import '../test_infra/utils/ansi.dart';
@@ -318,11 +318,6 @@ void main() {
 
 extension on StyledText {
   bool get dim => (textStyle & StyledText.kDim) == StyledText.kDim;
-  bool get italic => (textStyle & StyledText.kItalic) == StyledText.kItalic;
-  bool get underline =>
-      (textStyle & StyledText.kUnderline) == StyledText.kUnderline;
-  bool get strikethrough =>
-      (textStyle & StyledText.kStrikethrough) == StyledText.kStrikethrough;
   bool get blink => (textStyle & StyledText.kBlink) == StyledText.kBlink;
   bool get reverse => (textStyle & StyledText.kReverse) == StyledText.kReverse;
   bool get invisible =>
@@ -343,6 +338,7 @@ extension on StyledText {
       if (italic) 'italic',
       if (underline) 'underline',
       if (strikethrough) 'strikethrough',
+      if (overline) 'overline',
       if (blink) 'blink',
       if (reverse) 'reverse',
       if (invisible) 'invisible',

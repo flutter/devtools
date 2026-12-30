@@ -1,9 +1,9 @@
-// Copyright 2022 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2022, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:devtools_app_shared/ui.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vm_service/vm_service.dart';
 
 import '../../../../shared/analytics/analytics.dart' as ga;
@@ -18,6 +18,7 @@ import '../../../../shared/table/table_controller.dart';
 import '../../../../shared/table/table_data.dart';
 import '../../../../shared/ui/common_widgets.dart';
 import '../../shared/heap/class_filter.dart';
+import '../../shared/primitives/memory_utils.dart';
 import '../../shared/primitives/simple_elements.dart';
 import '../../shared/widgets/class_filter.dart';
 import '../../shared/widgets/shared_memory_widgets.dart';
@@ -146,7 +147,9 @@ class _FieldClassNameColumn extends ColumnData<ProfileRecord>
       theClass: data.heapClass,
       showCopyButton: isRowSelected,
       copyGaItem: gac.MemoryEvents.diffClassSingleCopy.name,
-      rootPackage: serviceConnection.serviceManager.rootInfoNow().package,
+      rootPackage: serviceConnection.serviceManager
+          .rootInfoNow()
+          .rootPackagePrefix,
     );
   }
 

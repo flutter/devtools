@@ -25,7 +25,7 @@ jobs:
         with:
           ref: master
 
-      - uses: dart-lang/setup-dart@7654d458321ee25acccccfdb86cd48bd95768ff1
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91
 
       - name: setup git config
         run: |

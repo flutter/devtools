@@ -1,6 +1,6 @@
-// Copyright 2018 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2018, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 // This file contain low level utils, i.e. utils that do not depend on
 // libraries in this package.
@@ -11,11 +11,10 @@ import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'ansi_utils.dart';
 import 'byte_utils.dart';
@@ -288,7 +287,7 @@ class RateLimiter {
       _pendingRequest = Completer();
       await callback();
     } finally {
-      _pendingRequest!.complete(null);
+      _pendingRequest!.complete();
     }
   }
 
@@ -545,30 +544,106 @@ class DebugTimingLogger {
   }
 }
 
-List<TextSpan> textSpansFromAnsi(String input, TextStyle defaultStyle) {
+/// Converts [input] into [TextSpan]s, applying the styles set by any ANSI
+/// escape codes it contains on top of [defaultStyle].
+///
+/// Supports the same SGR (Select Graphic Rendition) styles as the Chrome
+/// DevTools console: bold, italic, underline, strikethrough, overline, and
+/// foreground and background colors. See
+/// https://developer.chrome.com/docs/devtools/console/format-style/.
+///
+/// When [backgroundColor] is provided, foreground colors are adjusted so that
+/// they remain legible against it.
+List<TextSpan> textSpansFromAnsi(
+  String input,
+  TextStyle defaultStyle, {
+  Color? backgroundColor,
+}) {
   final parser = AnsiParser(input);
   return parser.parse().map((entry) {
-    final styled = entry.bold || entry.fgColor != null || entry.bgColor != null;
+    final decoration = _textDecorationFromAnsi(entry);
+    final styled =
+        entry.bold ||
+        entry.italic ||
+        decoration != null ||
+        entry.fgColor != null ||
+        entry.bgColor != null;
     return TextSpan(
       text: entry.text,
       style: styled
-          ? TextStyle(
-              color: ansiToColor(entry.fgColor),
+          ? defaultStyle.copyWith(
+              color: ansiToColor(entry.fgColor, background: backgroundColor),
               backgroundColor: ansiToColor(entry.bgColor),
-              fontWeight: entry.bold ? FontWeight.bold : FontWeight.normal,
+              fontWeight: entry.bold ? FontWeight.bold : null,
+              fontStyle: entry.italic ? FontStyle.italic : null,
+              decoration: decoration,
             )
           : defaultStyle,
     );
   }).toList();
 }
 
-Color? ansiToColor(List<int>? ansiInput) {
+/// Returns the [TextDecoration] for the underline, strikethrough, and overline
+/// ANSI styles set on [styledText], or null if none of them are set.
+TextDecoration? _textDecorationFromAnsi(StyledText styledText) {
+  if (!styledText.underline &&
+      !styledText.strikethrough &&
+      !styledText.overline) {
+    return null;
+  }
+  final decorations = [
+    if (styledText.underline) TextDecoration.underline,
+    if (styledText.strikethrough) TextDecoration.lineThrough,
+    if (styledText.overline) TextDecoration.overline,
+  ];
+  return TextDecoration.combine(decorations);
+}
+
+/// Returns [input] with all ANSI escape codes removed.
+String stripAnsi(String input) {
+  if (!input.contains('\x1B')) return input;
+  return AnsiParser(input).parse().map((entry) => entry.text).join();
+}
+
+Color? ansiToColor(List<int>? ansiInput, {Color? background}) {
   if (ansiInput == null) {
     return null;
   }
 
   assert(ansiInput.length == 3, 'Ansi color list should contain 3 elements');
-  return Color.fromRGBO(ansiInput[0], ansiInput[1], ansiInput[2], 1);
+  final color = Color.fromRGBO(ansiInput[0], ansiInput[1], ansiInput[2], 1);
+  if (background == null) {
+    return color;
+  }
+  return _adjustForContrast(color, background);
+}
+
+/// Returns [color] adjusted so that it remains legible against [background].
+///
+/// ANSI colors are fixed terminal colors, and some of them (e.g. ansi-black,
+/// ansi-white, ansi-bright-white) are effectively invisible against the
+/// corresponding light or dark themed background. When the contrast between
+/// [color] and [background] is too low, blend the color toward black (on a
+/// light background) or white (on a dark background) to restore legibility.
+Color _adjustForContrast(Color color, Color background) {
+  // A 3:1 contrast ratio is sufficient for terminal-style output (WCAG AA
+  // large-text threshold).
+  const minContrastRatio = 3.0;
+  const contrastBlendFactor = 0.6;
+
+  final fgLuminance = color.computeLuminance();
+  final bgLuminance = background.computeLuminance();
+  final contrastRatio =
+      (max(fgLuminance, bgLuminance) + 0.05) /
+      (min(fgLuminance, bgLuminance) + 0.05);
+  if (contrastRatio >= minContrastRatio) {
+    return color;
+  }
+  return Color.lerp(
+    color,
+    bgLuminance > 0.5 ? Colors.black : Colors.white,
+    contrastBlendFactor,
+  )!;
 }
 
 /// An extension on [LogicalKeySet] to provide user-facing names for key

@@ -1,6 +1,6 @@
-// Copyright 2020 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2020, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -8,10 +8,10 @@ import 'dart:math' as math;
 import 'package:devtools_app_shared/ui.dart';
 import 'package:devtools_app_shared/utils.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vm_service/vm_service.dart' hide Stack;
 
 import '../../shared/console/widgets/expandable_variable.dart';
@@ -927,11 +927,12 @@ class GutterItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    final breakpointColor = theme.colorScheme.primary;
+    final breakpointColor = theme.colorScheme.error;
+    final pausedColor = theme.colorScheme.primary;
     final subtleColor = theme.unselectedWidgetColor;
 
-    const bpBoxSize = breakpointRadius * 2;
-    const executionPointIndent = 10.0;
+    const bpBoxSize = breakpointDiameter;
+    const executionPointIndent = 14.0;
     Color? color;
     TextStyle? coverageTextStyleOverride;
     final hasCoverage = coverageHit;
@@ -964,7 +965,7 @@ class GutterItem extends StatelessWidget {
                   height: bpBoxSize,
                   child: Center(
                     child: createAnimatedCircleWidget(
-                      isBreakpoint ? breakpointRadius : executableLineRadius,
+                      isBreakpoint ? breakpointDiameter : executableLineRadius,
                       isBreakpoint ? breakpointColor : subtleColor,
                     ),
                   ),
@@ -985,7 +986,7 @@ class GutterItem extends StatelessWidget {
                 child: Icon(
                   Icons.label,
                   size: defaultIconSize,
-                  color: breakpointColor,
+                  color: pausedColor,
                 ),
               ),
             ),

@@ -1,6 +1,6 @@
-// Copyright 2019 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2019, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -8,7 +8,7 @@ import 'dart:math' as math;
 import 'package:devtools_app_shared/ui.dart';
 import 'package:devtools_app_shared/utils.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../shared/analytics/analytics.dart' as ga;
 import '../../../../shared/analytics/constants.dart' as gac;
@@ -249,6 +249,14 @@ class _FramesChartState extends State<FramesChart> with AutoDisposeMixin {
     _framesScrollController = ScrollController(
       initialScrollOffset: initialScrollOffset,
     );
+
+    // Snap after layout so [atScrollBottom] matches for live follow.
+    if (_selectedFrameIndex == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_framesScrollController.hasClients) return;
+        unawaited(_framesScrollController.autoScrollToBottom(jump: true));
+      });
+    }
   }
 
   @override
@@ -261,13 +269,20 @@ class _FramesChartState extends State<FramesChart> with AutoDisposeMixin {
   }
 
   double _calculateInitialHorizontalScrollOffset() {
-    final selectedIndex = _selectedFrameIndex;
-    if (selectedIndex == null) return 0.0;
-
-    final chartWidthWithoutAxisLabels =
-        widget.constraints.maxWidth - _yAxisUnitsSpace;
+    final chartWidthWithoutAxisLabels = math.max(
+      0.0,
+      widget.constraints.maxWidth - _yAxisUnitsSpace,
+    );
     final totalFramesInView =
         chartWidthWithoutAxisLabels ~/ _defaultFrameWidthWithPadding;
+
+    final selectedIndex = _selectedFrameIndex;
+    if (selectedIndex == null) {
+      // Dock to the live edge when remounting with no selection (#9525).
+      final framesOutOfView = widget.frames.length - totalFramesInView;
+      return math.max(0.0, framesOutOfView * _defaultFrameWidthWithPadding);
+    }
+
     final fullFrameRangeInView = Range(0, totalFramesInView);
 
     if (fullFrameRangeInView.contains(selectedIndex)) return 0.0;
@@ -573,7 +588,7 @@ class FlutterFramesChartItem extends StatelessWidget {
                 child: Column(
                   children: [
                     // Dummy child so that the InkWell does not take up the entire column.
-                    const Expanded(child: SizedBox()),
+                    const Spacer(),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [ui, raster],

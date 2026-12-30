@@ -1,6 +1,6 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:devtools_app_shared/utils.dart';
 import 'package:devtools_shared/devtools_extensions.dart';
@@ -19,14 +19,17 @@ void deduplicateExtensionsAndTakeLatest(
 }) {
   final deduped = <String>{};
   for (final ext in extensions) {
-    if (deduped.contains(ext.name)) continue;
-    deduped.add(ext.name);
+    final dedupeKey = ext.packageName;
+    if (deduped.contains(dedupeKey)) continue;
+    deduped.add(dedupeKey);
 
     // This includes [ext] itself.
-    final matchingExtensions = extensions.where((e) => e.name == ext.name);
+    final matchingExtensions = extensions.where(
+      (e) => e.packageName == ext.packageName,
+    );
     if (matchingExtensions.length > 1) {
       logger?.fine(
-        'detected duplicate $extensionType extensions for ${ext.name}',
+        'detected duplicate $extensionType extensions for package:${ext.packageName}',
       );
 
       // Ignore all matching extensions and then mark the [latest] as
@@ -45,7 +48,7 @@ void deduplicateExtensionsAndTakeLatest(
       );
     } else {
       logger?.fine(
-        'no duplicates found for $extensionType extension ${ext.name}',
+        'no duplicates found for $extensionType extension package:${ext.packageName}',
       );
     }
   }
@@ -59,29 +62,8 @@ DevToolsExtensionConfig takeLatestExtension(
   DevToolsExtensionConfig a,
   DevToolsExtensionConfig b,
 ) {
-  bool exceptionParsingA = false;
-  bool exceptionParsingB = false;
-  SemanticVersion? versionA;
-  SemanticVersion? versionB;
-  try {
-    versionA = SemanticVersion.parse(a.version);
-  } catch (_) {
-    exceptionParsingA = true;
-  }
-
-  try {
-    versionB = SemanticVersion.parse(b.version);
-  } catch (_) {
-    exceptionParsingB = true;
-  }
-
-  if (exceptionParsingA || exceptionParsingB) {
-    if (exceptionParsingA) {
-      return b;
-    }
-    return a;
-  }
-
-  final versionCompare = versionA!.compareTo(versionB!);
+  final versionA = SemanticVersion.parse(a.version);
+  final versionB = SemanticVersion.parse(b.version);
+  final versionCompare = versionA.compareTo(versionB);
   return versionCompare >= 0 ? a : b;
 }

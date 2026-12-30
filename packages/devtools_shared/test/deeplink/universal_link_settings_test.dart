@@ -1,6 +1,6 @@
-// Copyright 2025 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2025, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'package:devtools_shared/src/deeplink/universal_link_settings.dart';
 import 'package:test/test.dart';
@@ -45,6 +45,24 @@ void main() {
       expect(settings.bundleIdentifier, 'com.example.app');
       expect(settings.teamIdentifier, isEmpty);
       expect(settings.associatedDomains, ['applinks:example.com']);
+      expect(settings.error, isNull);
+    });
+
+    test('parses error json correctly', () {
+      const json = '{"error": "Failed to load iOS settings"}';
+      final settings = UniversalLinkSettings.fromErrorJson(json);
+      expect(settings.bundleIdentifier, isEmpty);
+      expect(settings.teamIdentifier, isEmpty);
+      expect(settings.associatedDomains, isEmpty);
+      expect(settings.error, 'Failed to load iOS settings');
+    });
+
+    test('creates error settings correctly', () {
+      final settings = UniversalLinkSettings.error('Some error');
+      expect(settings.bundleIdentifier, isEmpty);
+      expect(settings.teamIdentifier, isEmpty);
+      expect(settings.associatedDomains, isEmpty);
+      expect(settings.error, 'Some error');
     });
   });
 }

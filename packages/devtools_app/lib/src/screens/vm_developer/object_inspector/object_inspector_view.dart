@@ -1,11 +1,11 @@
-// Copyright 2022 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2022, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:async';
 
 import 'package:devtools_app_shared/ui.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/analytics/constants.dart' as gac;
 import '../../../shared/globals.dart';
@@ -23,7 +23,11 @@ import 'object_viewport.dart';
 /// information about objects in the Dart VM.
 class ObjectInspectorView extends VMDeveloperView {
   ObjectInspectorView()
-    : super(title: 'Objects', icon: Icons.data_object_outlined);
+    : super(
+        title: 'Objects',
+        icon: Icons.data_object_outlined,
+        gaEvent: gac.VmToolsEvents.objectInspector,
+      );
 
   @override
   bool get showIsolateSelector => true;

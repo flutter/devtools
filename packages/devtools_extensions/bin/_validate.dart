@@ -1,6 +1,6 @@
-// Copyright 2024 The Flutter Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file or at https://developers.google.com/open-source/licenses/bsd.
+// Copyright (c) 2024, the Dart project authors.  Please see the AUTHORS file
+// for details. All rights reserved. Use of this source code is governed by a
+// BSD-style license that can be found in the LICENSE file.
 
 import 'dart:io';
 
@@ -45,7 +45,7 @@ class ValidateExtensionCommand extends Command {
     try {
       // TODO(kenz): try to use the the existing pub validator for this check. See
       // https://github.com/dart-lang/pub/blob/master/lib/src/validator/devtools_extension.dart.
-      _validateDirectoryContents(packagePath);
+      final packageName = _validateDirectoryContents(packagePath);
 
       // Try to parse the config.yaml file. This will throw an exception if there
       // are parsing errors.
@@ -53,6 +53,7 @@ class ValidateExtensionCommand extends Command {
         ..._configAsMap(packagePath),
         // These are generated on the DevTools server, so pass in stubbed
         // values for the sake of validation.
+        DevToolsExtensionConfig.packageNameKey: packageName,
         DevToolsExtensionConfig.extensionAssetsPathKey: '',
         DevToolsExtensionConfig.devtoolsOptionsUriKey: '',
         DevToolsExtensionConfig.isPubliclyHostedKey: 'false',
@@ -62,6 +63,8 @@ class ValidateExtensionCommand extends Command {
       // If there are no exceptions at this point, the extension has successfully
       // been validated.
       stdout.writeln('Extension validation successful');
+    } on ExtensionValidationException catch (e) {
+      _logError(e.message);
     } on StateError catch (e) {
       _logError(e.message);
     } on FileSystemException catch (e) {
@@ -72,10 +75,29 @@ class ValidateExtensionCommand extends Command {
   }
 }
 
-void _validateDirectoryContents(String packagePath) {
+/// Exception thrown when validating a DevTools extension fails.
+class ExtensionValidationException implements Exception {
+  const ExtensionValidationException(this.message);
+
+  /// The message describing why extension validation failed.
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+String _validateDirectoryContents(String packagePath) {
   final packageDirectory = Directory(packagePath);
   if (!packageDirectory.existsSync()) {
     throw FileSystemException('${packageDirectory.path} directory not found');
+  }
+
+  final pubspecFile = File(path.join(packageDirectory.path, 'pubspec.yaml'));
+  if (!pubspecFile.existsSync()) {
+    throw const FileSystemException('''
+A pubspec.yaml file is required, but none was found.
+See ${ValidateExtensionCommand.docUrl}.
+''');
   }
 
   final devtoolsExtensionDir = Directory(
@@ -109,6 +131,16 @@ An extension/devtools/config.yaml file is required, but none was found.
 See ${ValidateExtensionCommand.docUrl}.
 ''');
   }
+
+  // Ensure the pubspec.yaml contains a valid package name.
+  final pubspecYaml = loadYaml(pubspecFile.readAsStringSync());
+  final packageName = pubspecYaml is YamlMap ? pubspecYaml['name'] : null;
+  if (packageName is! String || packageName.isEmpty) {
+    throw const ExtensionValidationException(
+      'The pubspec.yaml file must contain a valid "name" field.',
+    );
+  }
+  return packageName;
 }
 
 Map<String, Object?> _configAsMap(String packagePath) {
