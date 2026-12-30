@@ -66,6 +66,43 @@ void main() {
       expect(file.path, testFile.path);
     });
 
+    test('rejects a symlinked file pointing outside the DevTools dir', () {
+      final outside = fs.file(path.join('outside', 'secret.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{"dummy": "SECRET_DUMMY"}');
+      fs.directory(FileSystemExtension.devToolsDir).createSync();
+      fs
+          .link(path.join(FileSystemExtension.devToolsDir, 'link.json'))
+          .createSync(outside.path);
+      expect(fs.devToolsFileFromPath('link.json'), isNull);
+      expect(fs.devToolsFileAsJson('link.json'), isNull);
+    });
+
+    test('rejects a symlinked directory pointing outside the DevTools dir', () {
+      final outsideDir = fs.directory('outside')..createSync(recursive: true);
+      fs
+          .file(path.join(outsideDir.path, 'secret.json'))
+          .writeAsStringSync('{"dummy": "SECRET_DUMMY"}');
+      fs.directory(FileSystemExtension.devToolsDir).createSync();
+      fs
+          .link(path.join(FileSystemExtension.devToolsDir, 'link'))
+          .createSync(outsideDir.path);
+      expect(
+        fs.devToolsFileFromPath(path.join('link', 'secret.json')),
+        isNull,
+      );
+    });
+
+    test('allows a symlink whose target stays inside the DevTools dir', () {
+      final real = fs.file(
+        path.join(FileSystemExtension.devToolsDir, 'real.json'),
+      )..createSync(recursive: true);
+      fs
+          .link(path.join(FileSystemExtension.devToolsDir, 'alias.json'))
+          .createSync(real.path);
+      expect(fs.devToolsFileFromPath('alias.json'), isNotNull);
+    });
+
     test('returns null when path is valid but file does not exist', () {
       final file = fs.devToolsFileFromPath(
         path.join('sub', 'non_existent.json'),
@@ -94,6 +131,13 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsStringSync('hello');
       expect(fs.devToolsFileAsJson('test.txt'), isNull);
+    });
+
+    test('returns null for non-object json', () {
+      fs.file(path.join(FileSystemExtension.devToolsDir, 'list.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('[1, 2, 3]');
+      expect(fs.devToolsFileAsJson('list.json'), isNull);
     });
 
     test('returns json content with lastModifiedTime', () {
