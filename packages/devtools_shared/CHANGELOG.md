@@ -5,7 +5,7 @@ BSD-style license that can be found in the LICENSE file.
 -->
 # 15.1.0-wip
 
-* Resolve symlinks in `devToolsFileFromPath` and re-check containment within
+* Resolved symlinks in `devToolsFileFromPath` and re-checked containment within
   the DevTools directory, so a symlinked file or subdirectory cannot escape
   `~/.flutter-devtools/`; `devToolsFileAsJson` now returns `null` for
   non-object JSON instead of throwing.
