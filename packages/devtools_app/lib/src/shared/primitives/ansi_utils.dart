@@ -76,15 +76,14 @@ class AnsiParser {
         // so the text that follows is still parsed. An unterminated OSC
         // consumes the rest of the string.
         var end = len;
-        for (var i = 2; i < len; i++) {
-          if (_text[i] == '\x07') {
-            end = i + 1;
-            break;
-          }
-          if (_text[i] == '\x1B') {
-            end = (i + 1 < len && _text[i + 1] == '\\') ? i + 2 : i;
-            break;
-          }
+        final belIndex = _text.indexOf('\x07', 2);
+        final escIndex = _text.indexOf('\x1B', 2);
+        if (belIndex != -1 && (escIndex == -1 || belIndex < escIndex)) {
+          end = belIndex + 1;
+        } else if (escIndex != -1) {
+          end = (escIndex + 1 < len && _text[escIndex + 1] == '\\')
+              ? escIndex + 2
+              : escIndex;
         }
         pkt.kind = _PacketKind.unknown;
         pkt.text = _text.substring(0, end);
