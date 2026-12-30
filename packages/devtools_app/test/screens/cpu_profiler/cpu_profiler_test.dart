@@ -561,6 +561,28 @@ void main() {
         await loadData(controller);
       });
 
+      /// Opens the Bottom Up tab and verifies the time columns and the order of
+      /// the tag roots, which are sorted by self time by default.
+      Future<void> verifyBottomUpTagRoots(
+        WidgetTester tester, {
+        required List<String> expectedOrder,
+      }) async {
+        await tester.tap(find.text('Bottom Up'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CpuBottomUpTable), findsOneWidget);
+
+        final tagOffsets = [
+          for (final tag in expectedOrder)
+            tester.getTopLeft(find.richText(tag)).dy,
+        ];
+        expect(tagOffsets, orderedEquals([...tagOffsets]..sort()));
+
+        // Total time and self time are the same for each tag. Two of the tags
+        // have two samples, and the other one has a single sample.
+        expect(find.richText('0.10 ms (40.00%)'), findsNWidgets(4));
+        expect(find.richText('50 μs (20.00%)'), findsNWidgets(2));
+      }
+
       testWidgetsWithWindowSize('user tags', windowSize, (tester) async {
         await tester.runAsync(() async {
           // We need to pump the entire `ProfilerScreenBody` widget because the
@@ -598,6 +620,11 @@ void main() {
           expect(find.richText('userTagA'), findsOneWidget);
           expect(find.richText('userTagB'), findsOneWidget);
           expect(find.richText('userTagC'), findsOneWidget);
+
+          await verifyBottomUpTagRoots(
+            tester,
+            expectedOrder: ['userTagC', 'userTagA', 'userTagB'],
+          );
         });
       });
 
@@ -638,6 +665,14 @@ void main() {
           expect(find.richText('vmTagA'), findsOneWidget);
           expect(find.richText('vmTagB'), findsOneWidget);
           expect(find.richText('vmTagC'), findsOneWidget);
+
+          await verifyBottomUpTagRoots(
+            tester,
+            expectedOrder: ['vmTagC', 'vmTagA', 'vmTagB'],
+          );
+
+          await tester.tap(find.text('Call Tree'));
+          await tester.pumpAndSettle();
 
           // Check that disabling advanced developer mode when grouping by VM
           // tag automatically resets the view to 'Filter by tag: none'.

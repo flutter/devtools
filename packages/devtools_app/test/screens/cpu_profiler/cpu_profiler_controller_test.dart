@@ -321,6 +321,19 @@ void main() {
       );
     });
 
+    /// Verifies that the bottom up roots are the tags in [sampleCounts], and
+    /// that the self and total sample counts of each tag are both equal to the
+    /// number of samples taken with that tag active.
+    void expectBottomUpTagRoots(Map<String, int> sampleCounts) {
+      final roots = controller.dataNotifier.value!.bottomUpRoots;
+      expect({
+        for (final root in roots) root.name: root.exclusiveSampleCount,
+      }, equals(sampleCounts));
+      expect({
+        for (final root in roots) root.name: root.inclusiveSampleCount,
+      }, equals(sampleCounts));
+    }
+
     test('processDataForTag', () async {
       await disableAllFiltering();
 
@@ -402,12 +415,14 @@ void main() {
         controller.dataNotifier.value!.cpuProfileRoot.profileAsString(),
         profileGroupedByUserTagsGolden,
       );
+      expectBottomUpTagRoots({'userTagA': 2, 'userTagB': 1, 'userTagC': 2});
 
       await controller.loadDataWithTag(CpuProfilerController.groupByVmTag);
       expect(
         controller.dataNotifier.value!.cpuProfileRoot.profileAsString(),
         profileGroupedByVmTagsGolden,
       );
+      expectBottomUpTagRoots({'vmTagA': 2, 'vmTagB': 1, 'vmTagC': 2});
     });
 
     test('processDataForTag applies toggle filters by default', () async {
@@ -492,6 +507,7 @@ void main() {
         Frame6 - children: 0 - excl: 1 - incl: 1
 '''),
       );
+      expectBottomUpTagRoots({'userTagA': 2, 'userTagB': 1, 'userTagC': 2});
 
       await controller.loadDataWithTag(CpuProfilerController.groupByVmTag);
       expect(
@@ -508,6 +524,7 @@ void main() {
         Frame6 - children: 0 - excl: 1 - incl: 1
 '''),
       );
+      expectBottomUpTagRoots({'vmTagA': 2, 'vmTagB': 1, 'vmTagC': 2});
     });
 
     test('reset', () async {
