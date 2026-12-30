@@ -166,6 +166,7 @@ class _SizeColumn extends ColumnData<DiffClassData> {
   _SizeColumn(this.dataPart, this.sizeType)
     : super(
         columnTitle(dataPart),
+        titleTooltip: columnTooltip(dataPart),
         fixedWidthPx: 80.0,
         alignment: ColumnAlignment.right,
       );
@@ -184,6 +185,22 @@ class _SizeColumn extends ColumnData<DiffClassData> {
       case _DataPart.persisted:
         return 'Persisted';
     }
+  }
+
+  static String columnTooltip(_DataPart dataPart) {
+    const rowValueNote =
+        '\\nThis is the value for this row, not a cumulative total.';
+    return switch (dataPart) {
+      .created =>
+        'Size of this class allocated between the two snapshots.$rowValueNote',
+      .deleted =>
+        'Size of this class released between the two snapshots.$rowValueNote',
+      .delta =>
+        'Net size change of this class between the two snapshots '
+            '(allocated minus freed).$rowValueNote',
+      .persisted =>
+        'Size of this class present in both snapshots.$rowValueNote',
+    };
   }
 
   @override

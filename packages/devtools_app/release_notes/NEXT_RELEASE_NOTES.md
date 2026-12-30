@@ -49,6 +49,9 @@ TODO: Remove this section if there are not any updates.
 * Fixed the Memory screen loading forever after clicking "Review recent data
   (offline)" when the app disconnects.
   [#10115](https://github.com/flutter/devtools/pull/10115)
+* Clarified that Diff Snapshots size columns (Allocated, Freed, Delta, Persisted)
+  show memory for that class row, not a running total of the table.
+  [#8837](https://github.com/flutter/devtools/issues/8837)
 
 ## Debugger updates
 
