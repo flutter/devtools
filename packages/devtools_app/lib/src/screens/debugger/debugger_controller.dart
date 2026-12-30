@@ -205,6 +205,27 @@ class DebuggerController extends DevToolsScreenController
 
   bool get isSystemIsolate => _isolate.value?.isSystemIsolate ?? false;
 
+  /// Whether the selected isolate can be stepped (over, into, or out of).
+  ///
+  /// Stepping is only possible while the main isolate is paused, is not
+  /// already resuming, has stack frames, and is not a system isolate.
+  bool get canStep =>
+      serviceConnection.serviceManager.isMainIsolatePaused &&
+      !_resuming.value &&
+      _stackFramesWithLocation.value.isNotEmpty &&
+      !isSystemIsolate;
+
+  /// Whether the main isolate can currently be paused or resumed.
+  bool get canPauseOrResume {
+    if (isSystemIsolate) return false;
+    // While paused, don't resume again if a resume request is already in
+    // flight.
+    if (serviceConnection.serviceManager.isMainIsolatePaused) {
+      return !_resuming.value;
+    }
+    return true;
+  }
+
   String get _isolateRefId {
     final id = _isolate.value?.id;
     if (id == null) return '';
@@ -257,6 +278,10 @@ class DebuggerController extends DevToolsScreenController
   }
 
   Future<Success> pause() => _service.pause(_isolateRefId);
+
+  /// Pauses the main isolate if it is running, or resumes it if it is paused.
+  Future<Success> pauseOrResume() =>
+      serviceConnection.serviceManager.isMainIsolatePaused ? resume() : pause();
 
   Future<Success> resume() {
     _debugTimingLog.log('resume()');
@@ -567,6 +592,25 @@ class DebuggerController extends DevToolsScreenController
     }
   }
 
+  /// Selects the stack frame next to the selected one, skipping async
+  /// suspension markers.
+  ///
+  /// When [towardsCaller] is true, this moves down the call stack to the frame
+  /// that called the selected one; otherwise it moves back up. Does nothing
+  /// when there is no frame in that direction.
+  Future<void> selectAdjacentStackFrame({required bool towardsCaller}) async {
+    final frames = _stackFramesWithLocation.value;
+    final selected = _selectedStackFrame.value;
+    final index = adjacentStackFrameIndex(
+      frames,
+      currentIndex: selected == null ? 0 : frames.indexOf(selected),
+      towardsCaller: towardsCaller,
+    );
+    if (index != null) {
+      await selectStackFrame(frames[index]);
+    }
+  }
+
   Future<void> selectStackFrame(StackFrameAndSourcePosition? frame) async {
     // Load the new script location:
     final scriptRef = frame?.scriptRef;
@@ -706,4 +750,23 @@ class _StackInfo {
 
   final List<StackFrameAndSourcePosition> frames;
   final bool truncated;
+}
+
+/// Returns the index of the frame next to [currentIndex] in [frames], skipping
+/// async suspension markers, or null if there is no such frame.
+///
+/// When [towardsCaller] is true, this looks further down the call stack (at
+/// higher indices); otherwise it looks back up (at lower indices).
+@visibleForTesting
+int? adjacentStackFrameIndex(
+  List<StackFrameAndSourcePosition> frames, {
+  required int currentIndex,
+  required bool towardsCaller,
+}) {
+  if (currentIndex < 0 || currentIndex >= frames.length) return null;
+  final step = towardsCaller ? 1 : -1;
+  for (var i = currentIndex + step; i >= 0 && i < frames.length; i += step) {
+    if (frames[i].frame.kind != FrameKind.kAsyncSuspensionMarker) return i;
+  }
+  return null;
 }
