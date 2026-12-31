@@ -64,6 +64,10 @@ TODO: Remove this section if there are not any updates.
 * Fixed the "Open file" search hiding the file name of long paths, by
   clipping the start of the path instead of the end.
   [#10124](https://github.com/flutter/devtools/pull/10124)
+* Added keyboard shortcuts for debugging: F8 to pause or resume, F10 to step
+  over, F11 to step in, Shift+F11 to step out, and Control+. and Control+, to
+  move down and up the call stack.
+  [#10146](https://github.com/flutter/devtools/pull/10146)
 
 ## Network profiler updates
 

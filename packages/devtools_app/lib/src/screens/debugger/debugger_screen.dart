@@ -22,6 +22,7 @@ import '../../shared/managers/banner_messages.dart';
 import '../../shared/primitives/listenable.dart';
 import '../../shared/primitives/utils.dart';
 import '../../shared/ui/common_widgets.dart';
+import '../../shared/utils/utils.dart';
 import 'breakpoints.dart';
 import 'call_stack.dart';
 import 'codeview.dart';
@@ -54,12 +55,24 @@ class DebuggerScreen extends Screen {
       searchInFileKeySet: SearchInFileIntent(controller),
       escapeKeySet: EscapeIntent(controller),
       openFileKeySet: OpenFileIntent(controller),
+      pauseOrResumeKeySet: PauseOrResumeIntent(controller),
+      stepOverKeySet: StepOverIntent(controller),
+      stepInKeySet: StepInIntent(controller),
+      stepOutKeySet: StepOutIntent(controller),
+      nextStackFrameKeySet: SelectNextStackFrameIntent(controller),
+      previousStackFrameKeySet: SelectPreviousStackFrameIntent(controller),
     };
     final actions = <Type, Action<Intent>>{
       GoToLineNumberIntent: GoToLineNumberAction(),
       SearchInFileIntent: SearchInFileAction(),
       EscapeIntent: EscapeAction(),
       OpenFileIntent: OpenFileAction(),
+      PauseOrResumeIntent: PauseOrResumeAction(),
+      StepOverIntent: StepOverAction(),
+      StepInIntent: StepInAction(),
+      StepOutIntent: StepOutAction(),
+      SelectNextStackFrameIntent: SelectNextStackFrameAction(),
+      SelectPreviousStackFrameIntent: SelectPreviousStackFrameAction(),
     };
     return ShortcutsConfiguration(shortcuts: shortcuts, actions: actions);
   }
@@ -410,6 +423,109 @@ class OpenFileAction extends Action<OpenFileIntent> {
       ..toggleFileOpenerVisibility(true)
       ..toggleSearchInFileVisibility(false);
   }
+}
+
+class PauseOrResumeIntent extends Intent {
+  const PauseOrResumeIntent(this._controller);
+
+  final DebuggerController _controller;
+}
+
+class PauseOrResumeAction extends Action<PauseOrResumeIntent> {
+  // When disabled, the key press is not handled and falls through to the
+  // default behavior.
+  @override
+  bool isEnabled(PauseOrResumeIntent intent) =>
+      intent._controller.canPauseOrResume;
+
+  @override
+  void invoke(PauseOrResumeIntent intent) {
+    safeUnawaited(intent._controller.pauseOrResume());
+  }
+}
+
+abstract class _StepIntent extends Intent {
+  const _StepIntent(this._controller);
+
+  final DebuggerController _controller;
+}
+
+abstract class _StepAction<T extends _StepIntent> extends Action<T> {
+  @override
+  bool isEnabled(T intent) => intent._controller.canStep;
+
+  @override
+  void invoke(T intent) => safeUnawaited(step(intent._controller));
+
+  Future<Success> step(DebuggerController controller);
+}
+
+class StepOverIntent extends _StepIntent {
+  const StepOverIntent(super._controller);
+}
+
+class StepOverAction extends _StepAction<StepOverIntent> {
+  @override
+  Future<Success> step(DebuggerController controller) => controller.stepOver();
+}
+
+class StepInIntent extends _StepIntent {
+  const StepInIntent(super._controller);
+}
+
+class StepInAction extends _StepAction<StepInIntent> {
+  @override
+  Future<Success> step(DebuggerController controller) => controller.stepIn();
+}
+
+class StepOutIntent extends _StepIntent {
+  const StepOutIntent(super._controller);
+}
+
+class StepOutAction extends _StepAction<StepOutIntent> {
+  @override
+  Future<Success> step(DebuggerController controller) => controller.stepOut();
+}
+
+abstract class _SelectStackFrameIntent extends Intent {
+  const _SelectStackFrameIntent(this._controller);
+
+  final DebuggerController _controller;
+}
+
+abstract class _SelectStackFrameAction<T extends _SelectStackFrameIntent>
+    extends Action<T> {
+  /// Whether this action moves towards the caller of the selected frame.
+  bool get towardsCaller;
+
+  @override
+  bool isEnabled(T intent) =>
+      intent._controller.stackFramesWithLocation.value.isNotEmpty;
+
+  @override
+  void invoke(T intent) => safeUnawaited(
+    intent._controller.selectAdjacentStackFrame(towardsCaller: towardsCaller),
+  );
+}
+
+class SelectNextStackFrameIntent extends _SelectStackFrameIntent {
+  const SelectNextStackFrameIntent(super._controller);
+}
+
+class SelectNextStackFrameAction
+    extends _SelectStackFrameAction<SelectNextStackFrameIntent> {
+  @override
+  bool get towardsCaller => true;
+}
+
+class SelectPreviousStackFrameIntent extends _SelectStackFrameIntent {
+  const SelectPreviousStackFrameIntent(super._controller);
+}
+
+class SelectPreviousStackFrameAction
+    extends _SelectStackFrameAction<SelectPreviousStackFrameIntent> {
+  @override
+  bool get towardsCaller => false;
 }
 
 class DebuggerStatus extends StatefulWidget {

@@ -38,3 +38,29 @@ final openFileKeySet = LogicalKeySet(
 final openFileKeySetDescription = openFileKeySet.describeKeys(
   isMacOS: HostPlatform.instance.isMacOS,
 );
+
+// These match the default debugger shortcuts in Chrome DevTools. Step over,
+// step in, and step out also match VS Code.
+
+final pauseOrResumeKeySet = LogicalKeySet(LogicalKeyboardKey.f8);
+
+final stepOverKeySet = LogicalKeySet(LogicalKeyboardKey.f10);
+
+final stepInKeySet = LogicalKeySet(LogicalKeyboardKey.f11);
+
+final stepOutKeySet = LogicalKeySet(
+  LogicalKeyboardKey.shift,
+  LogicalKeyboardKey.f11,
+);
+
+// These match Chrome DevTools' shortcuts for moving through the call stack.
+
+final nextStackFrameKeySet = LogicalKeySet(
+  LogicalKeyboardKey.control,
+  LogicalKeyboardKey.period,
+);
+
+final previousStackFrameKeySet = LogicalKeySet(
+  LogicalKeyboardKey.control,
+  LogicalKeyboardKey.comma,
+);
