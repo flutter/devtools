@@ -70,6 +70,27 @@ class AnsiParser {
         return pkt;
       }
 
+      if (nextChar == ']') {
+        // OSC sequence (e.g. an OSC 8 hyperlink or a window-title update):
+        // consume it up to its terminator (BEL or ST, `ESC \`) and drop it,
+        // so the text that follows is still parsed. An unterminated OSC
+        // consumes the rest of the string.
+        var end = len;
+        final belIndex = _text.indexOf('\x07', 2);
+        final escIndex = _text.indexOf('\x1B', 2);
+        if (belIndex != -1 && (escIndex == -1 || belIndex < escIndex)) {
+          end = belIndex + 1;
+        } else if (escIndex != -1) {
+          end = (escIndex + 1 < len && _text[escIndex + 1] == '\\')
+              ? escIndex + 2
+              : escIndex;
+        }
+        pkt.kind = _PacketKind.unknown;
+        pkt.text = _text.substring(0, end);
+        _text = _text.substring(end);
+        return pkt;
+      }
+
       if (nextChar == '[') {
         final match = _csiRegex.firstMatch(_text);
         if (match == null) {
@@ -164,8 +185,13 @@ class AnsiParser {
           final isForeground = num == 38;
           final modeCmd = sgrCmds[index++];
           if (modeCmd == '5' && index < sgrCmds.length) {
-            final paletteIndex = int.tryParse(sgrCmds[index++], radix: 10)!;
-            if (paletteIndex >= 0 && paletteIndex <= 255) {
+            // Malformed input (e.g. `ESC[38;5;m` or an overflowing index)
+            // makes tryParse return null; ignore it instead of throwing,
+            // matching the true-colour branch below.
+            final paletteIndex = int.tryParse(sgrCmds[index++], radix: 10);
+            if (paletteIndex != null &&
+                paletteIndex >= 0 &&
+                paletteIndex <= 255) {
               if (isForeground) {
                 _fg = _palette256[paletteIndex];
               } else {

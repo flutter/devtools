@@ -5,6 +5,10 @@ BSD-style license that can be found in the LICENSE file.
 -->
 # 15.1.0-wip
 
+* Resolved symlinks in `devToolsFileFromPath` and re-checked containment within
+  the DevTools directory, so a symlinked file or subdirectory cannot escape
+  `~/.flutter-devtools/`; `devToolsFileAsJson` now returns `null` for
+  non-object JSON instead of throwing.
 * Add `isLoopbackUri` and an optional `uriCheck` predicate (defaulting to
   `isLoopbackUri`) to `normalizeVmServiceUri`, and reject URIs containing
   `userInfo` or empty hosts.

@@ -67,6 +67,21 @@ extension FileSystemExtension on FileSystem {
     // the DevTools directory.
     if (!path.isWithin(devToolsDir, targetFile.path)) return null;
     if (!targetFile.existsSync()) return null;
+    // The lexical check above does not follow symlinks: a symlinked file or
+    // subdirectory inside the DevTools directory could point outside it.
+    // Resolve both the directory and the target and re-check containment,
+    // matching the extension-options and VM-service-root handlers.
+    try {
+      final resolvedDir = path.normalize(
+        directory(devToolsDir).resolveSymbolicLinksSync(),
+      );
+      final resolvedTarget = path.normalize(
+        targetFile.resolveSymbolicLinksSync(),
+      );
+      if (!path.isWithin(resolvedDir, resolvedTarget)) return null;
+    } on FileSystemException {
+      return null;
+    }
     return targetFile;
   }
 
@@ -81,7 +96,9 @@ extension FileSystemExtension on FileSystem {
     if (!fileName.endsWith('.json')) return null;
 
     final content = targetFile.readAsStringSync();
-    final json = jsonDecode(content) as Map;
+    final decoded = jsonDecode(content);
+    if (decoded is! Map) return null;
+    final json = decoded;
     json['lastModifiedTime'] = targetFile.lastModifiedSync().toString();
     return jsonEncode(json);
   }

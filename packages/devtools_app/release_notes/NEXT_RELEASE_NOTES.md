@@ -79,7 +79,9 @@ TODO: Remove this section if there are not any updates.
 
 ## Logging updates
 
-TODO: Remove this section if there are not any updates.
+* Fixed a crash when parsing malformed ANSI colour sequences, and fixed
+  OSC sequences (such as hyperlinks) truncating the rest of a log line.
+  [#10144](https://github.com/flutter/devtools/pull/10144)
 
 ## App size tool updates
 

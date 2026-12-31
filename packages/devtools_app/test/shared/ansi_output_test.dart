@@ -102,6 +102,42 @@ void main() {
     });
   });
 
+  group('malformed and OSC sequences', () {
+    String parsedText(String input) =>
+        AnsiParser(input).parse().map((entry) => entry.text).join();
+
+    test('malformed 256-colour SGR does not throw', () {
+      // Empty palette index, empty field, background variant, an index
+      // that overflows int parsing, and a truncated sequence.
+      expect(parsedText('\x1B[38;5;mhello'), 'hello');
+      expect(parsedText('\x1B[38;5;;1mhello'), 'hello');
+      expect(parsedText('\x1B[48;5;mhello'), 'hello');
+      expect(parsedText('\x1B[38;5;99999999999999999999999mhello'), 'hello');
+      expect(parsedText('\x1B[38;5mhello'), 'hello');
+      expect(parsedText('\x1B[38mhello'), 'hello');
+    });
+
+    test('well-formed 256-colour SGR still applies', () {
+      final entries = AnsiParser('\x1B[38;5;208mhello').parse().toList();
+      expect(entries.single.text, 'hello');
+      expect(entries.single.fgColor, isNotNull);
+    });
+
+    test('OSC sequences are dropped without truncating following text', () {
+      // BEL-terminated OSC (window title).
+      expect(parsedText('\x1B]0;title\x07hello'), 'hello');
+      // ST-terminated OSC 8 hyperlink around link text.
+      expect(
+        parsedText('\x1B]8;;https://example.com\x1B\\link\x1B]8;;\x1B\\ tail'),
+        'link tail',
+      );
+      // OSC followed by a valid SGR sequence.
+      expect(parsedText('\x1B]0;t\x07\x1B[31mred'), 'red');
+      // Unterminated OSC consumes the rest, but preceding text survives.
+      expect(parsedText('before\x1B]0;unterminated'), 'before');
+    });
+  });
+
   group('Logging Screen', () {
     late MockLoggingController mockLoggingController;
     late FakeServiceConnectionManager fakeServiceConnection;
