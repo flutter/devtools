@@ -29,6 +29,10 @@ To learn more about DevTools, check out the
   text styles in the Debugger console and the Logging view.
   [#10142](https://github.com/flutter/devtools/pull/10142)
 
+* Disabled service extension toggles, such as "Show Guidelines", while waiting
+  for the connected app to respond, so repeated clicks no longer leave them out
+  of sync with the app. [#10104](https://github.com/flutter/devtools/pull/10104)
+
 ## Inspector updates
 
 * Added a dropdown to the Inspector toolbar for overriding the target
