@@ -22,6 +22,7 @@ import '../../shared/managers/banner_messages.dart';
 import '../../shared/primitives/listenable.dart';
 import '../../shared/primitives/utils.dart';
 import '../../shared/ui/common_widgets.dart';
+import '../../shared/utils/utils.dart';
 import 'breakpoints.dart';
 import 'call_stack.dart';
 import 'codeview.dart';
@@ -439,7 +440,7 @@ class PauseOrResumeAction extends Action<PauseOrResumeIntent> {
 
   @override
   void invoke(PauseOrResumeIntent intent) {
-    unawaited(intent._controller.pauseOrResume());
+    safeUnawaited(intent._controller.pauseOrResume());
   }
 }
 
@@ -454,7 +455,7 @@ abstract class _StepAction<T extends _StepIntent> extends Action<T> {
   bool isEnabled(T intent) => intent._controller.canStep;
 
   @override
-  void invoke(T intent) => unawaited(step(intent._controller));
+  void invoke(T intent) => safeUnawaited(step(intent._controller));
 
   Future<Success> step(DebuggerController controller);
 }
@@ -502,7 +503,7 @@ abstract class _SelectStackFrameAction<T extends _SelectStackFrameIntent>
       intent._controller.stackFramesWithLocation.value.isNotEmpty;
 
   @override
-  void invoke(T intent) => unawaited(
+  void invoke(T intent) => safeUnawaited(
     intent._controller.selectAdjacentStackFrame(towardsCaller: towardsCaller),
   );
 }
