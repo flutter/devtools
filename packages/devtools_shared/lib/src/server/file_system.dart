@@ -3,7 +3,7 @@
 // BSD-style license that can be found in the LICENSE file.
 
 import 'dart:convert';
-import 'dart:io' as io show Platform, File, FileSystemException;
+import 'dart:io' as io show Platform, File;
 
 import 'package:file/file.dart';
 import 'package:file/local.dart';
@@ -79,7 +79,7 @@ extension FileSystemExtension on FileSystem {
         targetFile.resolveSymbolicLinksSync(),
       );
       if (!path.isWithin(resolvedDir, resolvedTarget)) return null;
-    } on io.FileSystemException {
+    } on FileSystemException {
       return null;
     }
     return targetFile;

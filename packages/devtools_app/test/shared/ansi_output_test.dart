@@ -112,10 +112,7 @@ void main() {
       expect(parsedText('\x1B[38;5;mhello'), 'hello');
       expect(parsedText('\x1B[38;5;;1mhello'), 'hello');
       expect(parsedText('\x1B[48;5;mhello'), 'hello');
-      expect(
-        parsedText('\x1B[38;5;99999999999999999999999mhello'),
-        'hello',
-      );
+      expect(parsedText('\x1B[38;5;99999999999999999999999mhello'), 'hello');
       expect(parsedText('\x1B[38;5mhello'), 'hello');
       expect(parsedText('\x1B[38mhello'), 'hello');
     });
@@ -131,9 +128,7 @@ void main() {
       expect(parsedText('\x1B]0;title\x07hello'), 'hello');
       // ST-terminated OSC 8 hyperlink around link text.
       expect(
-        parsedText(
-          '\x1B]8;;https://example.com\x1B\\link\x1B]8;;\x1B\\ tail',
-        ),
+        parsedText('\x1B]8;;https://example.com\x1B\\link\x1B]8;;\x1B\\ tail'),
         'link tail',
       );
       // OSC followed by a valid SGR sequence.

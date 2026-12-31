@@ -87,10 +87,7 @@ void main() {
       fs
           .link(path.join(FileSystemExtension.devToolsDir, 'link'))
           .createSync(outsideDir.path);
-      expect(
-        fs.devToolsFileFromPath(path.join('link', 'secret.json')),
-        isNull,
-      );
+      expect(fs.devToolsFileFromPath(path.join('link', 'secret.json')), isNull);
     });
 
     test('allows a symlink whose target stays inside the DevTools dir', () {
