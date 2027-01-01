@@ -27,6 +27,13 @@ class DevToolsExtensionConfig implements Comparable<DevToolsExtensionConfig> {
     required this.detectedFromStaticContext,
   });
 
+  /// The unique screen ID for this extension's tab in DevTools.
+  ///
+  /// Derived from [packageName] (falling back to [name] if empty) so that a
+  /// package with a spoofed `name` in `config.yaml` cannot collide with another
+  /// package's tab.
+  String get screenId => '${packageName.isNotEmpty ? packageName : name}_ext';
+
   factory DevToolsExtensionConfig.parse(Map<String, Object?> json) {
     // Default to true if this value is not specified in the JSON.
     final requiresConnectionValue = json[requiresConnectionKey];

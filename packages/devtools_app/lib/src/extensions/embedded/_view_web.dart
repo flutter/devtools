@@ -20,6 +20,7 @@ import '../../shared/globals.dart';
 import '../../shared/managers/banner_messages.dart';
 import '../../shared/ui/common_widgets.dart';
 import '../../shared/utils/utils.dart';
+import '../extension_screen.dart';
 import '_controller_web.dart';
 import 'controller.dart';
 
@@ -353,13 +354,14 @@ class ExtensionIFrameController extends DisposableController
     final bannerMessageType =
         BannerMessageType.parse(showBannerMessageEvent.bannerMessageType) ??
         BannerMessageType.warning;
+    final screenId = embeddedExtensionController.extensionConfig.screenId;
     final bannerMessage = BannerMessage(
       messageType: bannerMessageType,
       key: Key(
-        'ExtensionBannerMessage - ${showBannerMessageEvent.extensionName} - '
+        'ExtensionBannerMessage - $screenId - '
         '${showBannerMessageEvent.messageId}',
       ),
-      screenId: '${showBannerMessageEvent.extensionName}_ext',
+      screenId: screenId,
       dismissOnConnectionChanges:
           showBannerMessageEvent.dismissOnConnectionChanges,
       buildTextSpans: (_) => [

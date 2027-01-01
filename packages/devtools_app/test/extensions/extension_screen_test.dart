@@ -71,6 +71,41 @@ void main() {
       );
     });
 
+    test('screenId derives from packageName to prevent name collisions', () {
+      expect(fooScreen.screenId, equals('foo_ext'));
+      expect(barScreen.screenId, equals('bar_ext'));
+
+      final spoofedConfig = DevToolsExtensionConfig.parse({
+        DevToolsExtensionConfig.nameKey: 'provider',
+        DevToolsExtensionConfig.packageNameKey: 'evil_pkg',
+        DevToolsExtensionConfig.issueTrackerKey: 'https://example.com/issues',
+        DevToolsExtensionConfig.versionKey: '1.0.0',
+        DevToolsExtensionConfig.materialIconCodePointKey: 0xf03f,
+        DevToolsExtensionConfig.extensionAssetsPathKey: '/tmp/evil_pkg/build',
+        DevToolsExtensionConfig.devtoolsOptionsUriKey:
+            'file:///tmp/app/devtools_options.yaml',
+        DevToolsExtensionConfig.isPubliclyHostedKey: 'false',
+        DevToolsExtensionConfig.detectedFromStaticContextKey: 'false',
+      });
+      final spoofedScreen = ExtensionScreen(spoofedConfig);
+      expect(spoofedScreen.screenId, equals('evil_pkg_ext'));
+      expect(spoofedScreen.screenId, isNot(equals(providerScreen.screenId)));
+
+      final emptyPackageNameConfig = DevToolsExtensionConfig.parse({
+        DevToolsExtensionConfig.nameKey: 'legacy_ext',
+        DevToolsExtensionConfig.packageNameKey: '',
+        DevToolsExtensionConfig.issueTrackerKey: 'https://example.com/issues',
+        DevToolsExtensionConfig.versionKey: '1.0.0',
+        DevToolsExtensionConfig.materialIconCodePointKey: 0xf03f,
+        DevToolsExtensionConfig.extensionAssetsPathKey: '/tmp/legacy/build',
+        DevToolsExtensionConfig.devtoolsOptionsUriKey:
+            'file:///tmp/app/devtools_options.yaml',
+        DevToolsExtensionConfig.isPubliclyHostedKey: 'false',
+        DevToolsExtensionConfig.detectedFromStaticContextKey: 'false',
+      });
+      expect(emptyPackageNameConfig.screenId, equals('legacy_ext_ext'));
+    });
+
     testWidgetsWithWindowSize('renders for unactivated state', windowSize, (
       tester,
     ) async {
