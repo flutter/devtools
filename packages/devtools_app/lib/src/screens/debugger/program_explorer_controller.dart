@@ -43,6 +43,14 @@ class ProgramExplorerController extends DisposableController
   /// The currently selected node in the Program Explorer outline.
   VMServiceObjectNode? _outlineSelection;
 
+  /// Incremented for each [selectNode] invocation so that only the most
+  /// recent selection request is applied. [selectNode] performs asynchronous
+  /// work (populating the node and loading its outline), so multiple requests
+  /// can be in flight at once - for example when a user clicks several files
+  /// in quick succession. Without this guard, an earlier request could finish
+  /// after a later one and incorrectly leave the stale node selected.
+  int _selectNodeRequestId = 0;
+
   /// Notifies that the controller has finished initializing.
   ValueListenable<bool> get initialized => _initialized;
   final _initialized = ValueNotifier<bool>(false);
@@ -155,6 +163,7 @@ class ProgramExplorerController extends DisposableController
 
   /// Clears controller state and re-initializes.
   Future<void> refresh() {
+    _selectNodeRequestId++;
     _scriptSelection = null;
     _outlineSelection = null;
     _isLoadingOutline.value = true;
@@ -165,6 +174,7 @@ class ProgramExplorerController extends DisposableController
   }
 
   void clearSelection() {
+    _selectNodeRequestId++;
     _scriptSelection?.unselect();
     _scriptSelection = null;
     _outlineNodes.clear();
@@ -185,13 +195,25 @@ class ProgramExplorerController extends DisposableController
       return;
     }
     if (_scriptSelection != node) {
+      final requestId = ++_selectNodeRequestId;
       await populateNode(node);
+      if (requestId != _selectNodeRequestId) {
+        // A newer selection request started while this one was populating
+        // the node; drop this stale request.
+        return;
+      }
       node.select();
       _scriptSelection?.unselect();
       _scriptSelection = node;
       _isLoadingOutline.value = true;
       _outlineSelection = null;
       final newOutlineNodes = await _scriptSelection!.outline;
+      if (requestId != _selectNodeRequestId) {
+        // A newer selection request started while this one was loading the
+        // outline; drop this stale request. The newer request owns the
+        // [_isLoadingOutline] state from here on.
+        return;
+      }
       if (newOutlineNodes != null) {
         _outlineNodes.replaceAll(newOutlineNodes);
       }

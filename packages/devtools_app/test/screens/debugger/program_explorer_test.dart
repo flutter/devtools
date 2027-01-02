@@ -2,6 +2,8 @@
 // for details. All rights reserved. Use of this source code is governed by a
 // BSD-style license that can be found in the LICENSE file.
 
+import 'dart:async';
+
 import 'package:collection/collection.dart';
 import 'package:devtools_app/devtools_app.dart';
 import 'package:devtools_app/src/screens/debugger/debugger_model.dart';
@@ -177,5 +179,72 @@ void main() {
         outlineNode,
       );
     });
+
+    testWidgets('selectNode ignores stale selection requests', (
+      WidgetTester tester,
+    ) async {
+      // Regression test for https://github.com/flutter/devtools/issues/7224:
+      // rapid file selections in the file explorer could complete out of
+      // order, leaving an earlier (stale) node selected.
+      final programExplorerController = _GatedPopulateProgramExplorerController(
+        initializer: (controller) {
+          final nodeA = VMServiceObjectNode(controller, 'libA', testLib);
+          nodeA.script = testScript;
+          nodeA.location = ScriptLocation(testScript);
+          final nodeB = VMServiceObjectNode(controller, 'libB', testLib);
+          nodeB.script = testScript;
+          nodeB.location = ScriptLocation(testScript);
+          controller.rootObjectNodesInternal.addAll([nodeA, nodeB]);
+        },
+      );
+      await programExplorerController.initialize();
+      final nodeA = programExplorerController.rootObjectNodes.value[0];
+      final nodeB = programExplorerController.rootObjectNodes.value[1];
+
+      // Start selecting nodeA, but hold its population so that the request
+      // for nodeB can start and complete first.
+      programExplorerController.gatePopulate(nodeA);
+      final selectA = programExplorerController.selectNode(nodeA);
+      await tester.pump();
+
+      await programExplorerController.selectNode(nodeB);
+      expect(programExplorerController.scriptSelection, nodeB);
+      expect(nodeB.isSelected, isTrue);
+
+      // Now allow nodeA's population to complete. Its selection request is
+      // stale and must not override the selection of nodeB.
+      programExplorerController.releasePopulate(nodeA);
+      await selectA;
+      await tester.pump();
+
+      expect(programExplorerController.scriptSelection, nodeB);
+      expect(nodeA.isSelected, isFalse);
+      expect(nodeB.isSelected, isTrue);
+    });
   });
+}
+
+/// A [TestProgramExplorerController] that allows individual nodes to have
+/// their [ProgramExplorerController.populateNode] call gated on a
+/// [Completer], so tests can control the order in which concurrent
+/// [ProgramExplorerController.selectNode] requests complete.
+class _GatedPopulateProgramExplorerController
+    extends TestProgramExplorerController {
+  _GatedPopulateProgramExplorerController({required super.initializer});
+
+  final _populateGates = <VMServiceObjectNode, Completer<void>>{};
+
+  void gatePopulate(VMServiceObjectNode node) {
+    _populateGates[node] = Completer<void>();
+  }
+
+  void releasePopulate(VMServiceObjectNode node) {
+    _populateGates.remove(node)?.complete();
+  }
+
+  @override
+  Future<void> populateNode(VMServiceObjectNode node) async {
+    await _populateGates[node]?.future;
+    await super.populateNode(node);
+  }
 }

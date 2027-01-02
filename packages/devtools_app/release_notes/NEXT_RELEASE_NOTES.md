@@ -64,6 +64,9 @@ TODO: Remove this section if there are not any updates.
 * Fixed the "Open file" search hiding the file name of long paths, by
   clipping the start of the path instead of the end.
   [#10124](https://github.com/flutter/devtools/pull/10124)
+* Fixed an issue where rapidly switching files in the debugger file
+  explorer could leave an earlier file selected.
+  [#TODO](https://github.com/flutter/devtools/pull/TODO)
 
 ## Network profiler updates
 
