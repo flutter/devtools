@@ -212,6 +212,29 @@ void main() {
         ]);
       },
     );
+
+    // Regression test for https://github.com/flutter/devtools/issues/7224:
+    // selecting a script without source (for example, a Dart SDK library
+    // while debugging a kernel-compiled Flutter test) should surface a
+    // user-facing message instead of reporting a 'Failed to parse' error.
+    testWidgetsWithWindowSize(
+      'shows a notification that source is not available',
+      smallWindowSize,
+      (WidgetTester tester) async {
+        await pumpDebuggerScreen(tester, mockDebuggerController);
+        await showScript(mockEmptyScriptRef);
+        await tester.pumpAndSettle();
+
+        expect(
+          notificationService.activeMessages.any(
+            (message) =>
+                message.text ==
+                'Source is not available for ${mockEmptyScriptRef.uri}.',
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 }
 
