@@ -64,6 +64,10 @@ TODO: Remove this section if there are not any updates.
 * Fixed the "Open file" search hiding the file name of long paths, by
   clipping the start of the path instead of the end.
   [#10124](https://github.com/flutter/devtools/pull/10124)
+* Fixed an issue where selecting a script without source (for example,
+  a Dart SDK library while debugging a Flutter test) reported a
+  "Failed to parse" error instead of a user-facing message.
+  [#TODO](https://github.com/flutter/devtools/pull/TODO)
 
 ## Network profiler updates
 

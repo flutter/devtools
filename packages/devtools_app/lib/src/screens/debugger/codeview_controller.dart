@@ -272,6 +272,21 @@ class CodeViewController extends DisposableController
       // The controller may have been disposed while awaiting the script parsing.
       if (disposed) return false;
       if (script == null) {
+        // Scripts without source (for example, Dart SDK libraries when
+        // debugging a kernel-compiled Flutter test) cannot be displayed.
+        // Surface a user-facing message instead of reporting an error.
+        final fetchedScript = await getScriptForRef(scriptRef);
+        if (disposed) return false;
+        if (fetchedScript != null && fetchedScript.source == null) {
+          notificationService.pushNotification(
+            NotificationMessage(
+              'Source is not available for ${scriptRef.uri}.',
+              isDismissible: true,
+            ),
+            allowDuplicates: false,
+          );
+          return false;
+        }
         // Return early and indicate failure if parsing fails.
         reportError(
           'Failed to parse ${scriptRef.uri}.',
